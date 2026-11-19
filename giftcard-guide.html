@@ -123,6 +123,132 @@
 }
 
 </style>
+
+
+
+
+<!-- MOBILE REFERENCE DESIGN START -->
+<style>
+@media(max-width:650px){
+
+  /* 全体 */
+  .details{
+    padding:18px 16px 18px !important;
+    min-height:0 !important;
+  }
+
+  .details-top{
+    display:flex !important;
+    flex-direction:column !important;
+    gap:0 !important;
+    margin:0 !important;
+    max-width:100% !important;
+  }
+
+  /* アイコン3列 */
+  .benefits{
+    display:grid !important;
+    grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+    width:100% !important;
+    gap:0 !important;
+    margin:0 !important;
+    align-items:start !important;
+  }
+
+  .benefit{
+    padding:0 5px !important;
+    font-size:clamp(8px,2.35vw,10px) !important;
+    line-height:1.5 !important;
+    letter-spacing:0 !important;
+    text-align:center !important;
+    border-right:1px solid rgba(180,145,90,.25);
+  }
+
+  .benefit:last-child{
+    border-right:none;
+  }
+
+  .benefit-icon{
+    width:32px !important;
+    height:32px !important;
+    margin:0 auto 10px !important;
+    object-fit:contain !important;
+  }
+
+  .mini-rule{
+    display:none !important;
+  }
+
+  /* 購入案内 */
+  .purchase-note{
+    display:block !important;
+    width:100% !important;
+    max-width:none !important;
+    margin:32px auto 0 !important;
+    padding:0 !important;
+    text-align:center !important;
+  }
+
+  .purchase-note__line{
+    display:none !important;
+  }
+
+  .purchase-note__eyebrow{
+    display:flex !important;
+    align-items:center !important;
+    justify-content:center !important;
+    gap:10px !important;
+    margin:0 0 17px !important;
+    color:#98743b !important;
+    font-size:10px !important;
+    letter-spacing:.12em !important;
+    white-space:nowrap !important;
+  }
+
+  .purchase-note__eyebrow::before,
+  .purchase-note__eyebrow::after{
+    content:"";
+    display:block;
+    width:28px;
+    height:1px;
+    background:#bd9859;
+  }
+
+  .purchase-note__title{
+    font-size:clamp(15px,4vw,19px) !important;
+    font-weight:600 !important;
+    line-height:1.5 !important;
+    letter-spacing:0 !important;
+    margin:0 0 12px !important;
+    text-align:center !important;
+  }
+
+  .purchase-note__text{
+    font-size:clamp(11px,3vw,13px) !important;
+    line-height:1.8 !important;
+    letter-spacing:0 !important;
+    text-align:center !important;
+    color:#75695e !important;
+  }
+
+  /* 黒い円形ボタン */
+  .gift-check-image{
+    display:block !important;
+    width:min(230px,65vw) !important;
+    margin:30px auto 8px !important;
+    padding:0 !important;
+  }
+
+  .gift-check-image img{
+    display:block !important;
+    width:100% !important;
+    height:auto !important;
+  }
+
+}
+</style>
+<!-- MOBILE REFERENCE DESIGN END -->
+
 </head>
 <body>
   <header class="hero">
