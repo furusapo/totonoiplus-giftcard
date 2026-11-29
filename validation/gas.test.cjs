@@ -42,9 +42,10 @@ function sandbox() {
     sheets.set(name, sheet);
     return sheet;
   }
-  const marker = addSheet('検証環境', [['TOTONOI_GIFTCARD_SANDBOX']]);
   const card = (serial, expiry, status) => ['', serial, 'デザイン1', '2025/1/1', expiry, '仮電話', '仮担当', status, '', '', '内部備考'];
-  const issued = addSheet('発行履歴', [headers,
+  addSheet('発行履歴', [headers, card('TG-00049', '2090/1/1', '未使用')]);
+  addSheet('操作履歴', [['履歴ID'], ['production']]);
+  const issued = addSheet('検証_発行履歴', [[...headers],
     card('TG-00001', '2090/1/1', '未使用'),
     card('TG-00002', '2025年1月1日', '未使用'),
     card('TG-00003', '2090/1/1', '利用済')]);
@@ -93,7 +94,7 @@ function sandbox() {
     mode:'cancellation_write', action:'register', operator:'テスト担当', serial, requestId:crypto.randomUUID(),
     date:'2025-04-01', time:'12:00', cancelledAt:'2025-04-01T09:00', room:'テスト室', amount:'6500', ...overrides
   });
-  return {issued, marker, sheets, serial, staff, get, check, input, setAccount: value => {active = value;}};
+  return {issued, sheets, serial, staff, get, check, input, setAccount: value => {active = value;}};
 }
 
 test('公開照会は明細の認証を要求し、未精算の日付・金額だけを返す', () => {
@@ -138,7 +139,7 @@ test('複数件の合計、訂正履歴、精算・免除、再送と二重処�
 });
 
 test('無効入力・権限外操作・障害と検証シートの取り違えを拒否する', () => {
-  const {staff, check, input, get, marker, serial, sheets, setAccount} = sandbox();
+  const {staff, check, input, get, serial, sheets, setAccount} = sandbox();
   assert.throws(() => staff(input({amount:'-1'})), /整数円/);
   assert.throws(() => staff(input({date:'2025-02-30'})), /キャンセル日時/);
   assert.throws(() => staff(input({cancelledAt:'2025-04-02T09:30'})), /キャンセル日時/);
@@ -148,9 +149,9 @@ test('無効入力・権限外操作・障害と検証シートの取り違え�
   setAccount('');
   assert.throws(() => staff({mode:'staff_search', serial}), /ログイン/);
   assert.equal(get({mode:'staff_search', serial}).ok, false);
-  sheets.delete('当日キャンセル管理');
+  sheets.delete('検証_当日キャンセル管理');
   assert.equal(check().cancellations.status, 'unavailable');
-  marker.rows[0][0] = '';
+  sheets.delete('検証_発行履歴');
   assert.equal(get({mode:'check', serial}).code, 'unavailable');
 });
 
@@ -168,6 +169,10 @@ test('従来の発行・在庫・検索・使用・使用取消', () => {
     reasonDetail:'検証用として入力した使用処理をこの操作で取り消します',
     operator:'操作担当', reviewer:'確認担当', contentConfirmed:true, auditConfirmed:true}).ok, true);
   assert.equal(get({mode:'check', serial}).status, '未使用');
-  assert.equal(sheets.get('操作履歴').rows.length, 2);
+  assert.equal(sheets.get('検証_操作履歴').rows.length, 2);
   assert.equal(check(undefined, serial).cancellations.status, 'verification_required');
+  assert.equal(get({mode:'check', serial:'TG-00049'}).code, 'not_found');
+  assert.deepEqual(sheets.get('操作履歴').rows, [['履歴ID'], ['production']]);
+  assert.equal(sheets.get('発行履歴').rows.length, 2);
+  assert.equal(sheets.get('発行履歴').rows[1][7], '未使用');
 });

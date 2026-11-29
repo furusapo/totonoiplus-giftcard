@@ -34,7 +34,7 @@ function issueGiftCard_(e) {
     lock.waitLock(10000);
     const data = JSON.parse(e.parameter.data || "{}");
     const ss = giftcardSpreadsheet_();
-    const sheet = ss.getSheetByName("発行履歴");
+    const sheet = ss.getSheetByName(TEST_ISSUE_SHEET);
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
     ensureStaffColumns_(sheet);
@@ -113,7 +113,7 @@ function getNextSerial_(sheet, design) {
 function getStock_(e) {
   const callback = e.parameter.callback;
   const ss = giftcardSpreadsheet_();
-  const sheet = ss.getSheetByName("発行履歴");
+  const sheet = ss.getSheetByName(TEST_ISSUE_SHEET);
 
   if (!sheet) {
     return respond_(callback, {
@@ -159,7 +159,7 @@ function checkGiftCard_(e) {
     });
   }
 
-  const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
+  const sheet = giftcardSpreadsheet_().getSheetByName(TEST_ISSUE_SHEET);
 
   if (!sheet) {
     return respond_(callback, {
@@ -216,7 +216,7 @@ function useGiftCard_(e) {
     });
   }
 
-  const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
+  const sheet = giftcardSpreadsheet_().getSheetByName(TEST_ISSUE_SHEET);
 
   if (!sheet) {
     return respond_(callback, {
@@ -286,7 +286,7 @@ function staffSearch_(e) {
   }
 
   try {
-    const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
+    const sheet = giftcardSpreadsheet_().getSheetByName(TEST_ISSUE_SHEET);
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
     ensureStaffColumns_(sheet);
@@ -366,7 +366,7 @@ function staffUse_(e) {
   }
 
   try {
-    const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
+    const sheet = giftcardSpreadsheet_().getSheetByName(TEST_ISSUE_SHEET);
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
     ensureStaffColumns_(sheet);
@@ -506,7 +506,7 @@ function staffCancelUseV2_(e) {
     lock.waitLock(10000);
 
     const ss = giftcardSpreadsheet_();
-    const sheet = ss.getSheetByName("発行履歴");
+    const sheet = ss.getSheetByName(TEST_ISSUE_SHEET);
 
     if (!sheet) {
       throw new Error("発行履歴シートが見つかりません");
@@ -646,7 +646,7 @@ function staffCancelUseV2_(e) {
  */
 function ensureCancelAuditSheet_() {
   const ss = giftcardSpreadsheet_();
-  let sheet = ss.getSheetByName("操作履歴");
+  let sheet = ss.getSheetByName(TEST_AUDIT_SHEET);
 
   const headers = [
     "記録日時",
@@ -666,7 +666,7 @@ function ensureCancelAuditSheet_() {
   ];
 
   if (!sheet) {
-    sheet = ss.insertSheet("操作履歴");
+    sheet = ss.insertSheet(TEST_AUDIT_SHEET);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");

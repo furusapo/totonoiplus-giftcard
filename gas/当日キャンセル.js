@@ -1,4 +1,10 @@
-const CANCELLATION_SHEET = '当日キャンセル管理';
+const TEST_ISSUE_SHEET = '検証_発行履歴';
+const TEST_AUDIT_SHEET = '検証_操作履歴';
+const CANCELLATION_SHEET = '検証_当日キャンセル管理';
+const TEST_ISSUE_HEADERS = [
+  '送信日時', 'シリアル番号', 'デザイン', '発行日', '有効期限', '電話番号',
+  '発行担当者', '状態', '使用日時', '使用スタッフ', '使用メモ'
+];
 const CANCELLATION_COLUMNS = [
   'キャンセルID', 'ギフトチケット管理番号', '予約ID', '対象予約日', '予約時間',
   'キャンセル日時', 'お部屋名', 'お部屋利用料金（税込）', 'キャンセル料率',
@@ -11,8 +17,9 @@ function giftcardSpreadsheet_() {
   const id = PropertiesService.getScriptProperties().getProperty('GIFTCARD_TEST_SPREADSHEET_ID');
   if (!id) throw new Error('検証用スプレッドシートが未設定です');
   const spreadsheet = SpreadsheetApp.openById(id);
-  const marker = spreadsheet.getSheetByName('検証環境');
-  if (!marker || marker.getRange('A1').getValue() !== 'TOTONOI_GIFTCARD_SANDBOX') {
+  const issueSheet = spreadsheet.getSheetByName(TEST_ISSUE_SHEET);
+  const headers = issueSheet?.getRange(1, 1, 1, TEST_ISSUE_HEADERS.length).getValues()[0];
+  if (!headers || TEST_ISSUE_HEADERS.some((header, index) => header !== headers[index])) {
     throw new Error('検証用スプレッドシートを確認できません');
   }
   return spreadsheet;
