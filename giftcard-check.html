@@ -337,14 +337,9 @@ button:active{
   color:#c8c3b8;
 }
 /* guest-refinement:end */
-.reservation-policy, .cancellation-notice, .lookup-status {
+.reservation-policy {
     margin-top: 16px; padding: 16px; border: 1px solid #ad8a46; border-radius: 12px;
   }
-  .cancellation-notice { background: #fff3f1; color: #812628; border-color: #a94343; }
-  .cancellation-notice strong { font-size: clamp(22px, 6vw, 32px); display: block; }
-  .cancellation-notice li { margin-block: .35em; }
-  .lookup-status input, .lookup-status button { min-height: 44px; }
-  .lookup-status input { width: 100%; box-sizing: border-box; }
   </style>
 </head>
 <body>
@@ -393,8 +388,7 @@ button:active{
 <script>
 const GAS_URL = "https://script.google.com/macros/s/AKfycbxrRcaJSBI8QN1KWBogbD0MK222FtVBDvlmSnRN2nsEaSwrOyv7xqxtosK_Yk6nHnx8/exec";
 
-let lookupVersion = 0;
-const yen = new Intl.NumberFormat('ja-JP');
+let checkVersion = 0;
 const cancellationPolicy = `
   <section class="reservation-policy">
     <h2>ご予約のキャンセルについて</h2>
@@ -408,10 +402,10 @@ function escapeCheckText(value) {
   })[char]);
 }
 
-async function checkSerial(serialOverride, lookup){
-  const serial = (serialOverride || document.getElementById('serial').value).trim().toUpperCase();
+async function checkSerial(){
+  const serial = document.getElementById('serial').value.trim().toUpperCase();
   const result = document.getElementById('result');
-  const version = ++lookupVersion;
+  const version = ++checkVersion;
   result.style.display = 'block';
   if (!serial) {
     result.innerHTML = '<h2>シリアル番号を入力してください</h2>';
@@ -422,12 +416,10 @@ async function checkSerial(serialOverride, lookup){
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = lookup
-      ? await fetch(GAS_URL, {method:'POST', body:JSON.stringify({action:'checkCancellation', serial, lookup}), signal:controller.signal, cache:'no-store'})
-      : await fetch(GAS_URL + '?mode=check&serial=' + encodeURIComponent(serial), {signal:controller.signal, cache:'no-store'});
+    const response = await fetch(GAS_URL + '?mode=check&serial=' + encodeURIComponent(serial), {signal:controller.signal, cache:'no-store'});
     if (!response.ok) throw new Error('取得できませんでした');
     const data = await response.json();
-    if (version !== lookupVersion) return;
+    if (version !== checkVersion) return;
     if (data.found === false && data.code === 'not_found') {
       result.innerHTML = '<h2>該当するギフトチケットが見つかりません</h2>';
       return;
@@ -436,58 +428,20 @@ async function checkSerial(serialOverride, lookup){
     const status = ['利用済','利用済み','使用済','期限切れ'].includes(data.status) ? 'used' : 'ok';
     result.innerHTML = `
       <h2>確認結果</h2>
-      <div id="cancellationResult" aria-live="polite"></div>
       <div class="row"><div class="k">シリアル番号</div><div class="v">${escapeCheckText(data.serial || serial)}</div></div>
       <div class="row"><div class="k">有効期限</div><div class="v">${escapeCheckText(data.expiry || '-')}</div></div>
       <div class="row"><div class="k">状態</div><div class="v ${status}">${escapeCheckText(data.status || '-')}</div></div>
       <div class="row"><div class="k">デザイン</div><div class="v">${escapeCheckText(data.design || '-')}</div></div>
       ${cancellationPolicy}
     `;
-    showCancellationResult(document.getElementById('cancellationResult'), data.cancellations, serial, lookup);
   } catch (error) {
-    if (version !== lookupVersion) return;
+    if (version !== checkVersion) return;
     result.innerHTML = '<h2 role="status">確認できませんでした</h2><p>時間をおいて再度お試しください。</p>';
-    if (lookup) showCancellationResult(result, null, serial, lookup);
   } finally {
     clearTimeout(timer);
   }
 }
 
-function showCancellationResult(target, info, serial, lookup){
-  const items = info?.items;
-  const valid = info?.status === 'verified' && Array.isArray(items) && items.every(item =>
-    /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isSafeInteger(item.amount) && item.amount > 0
-  ) && Number.isSafeInteger(info.total) && info.total === items.reduce((sum, item) => sum + item.amount, 0);
-  if (valid) {
-    if (!items.length) return;
-    target.innerHTML = `<section class="cancellation-notice">
-      <h2>当日キャンセル料のお知らせ</h2>
-      <p>前回のご予約に伴う当日キャンセル料がございます。</p>
-      <ul>${items.map(item => {
-        const [year, month, day] = item.date.split('-').map(Number);
-        return '<li>対象予約日：' + year + '年' + month + '月' + day + '日 · ' +
-          yen.format(item.amount) + '円（税込）</li>';
-      }).join('')}</ul>
-      <p>次回ご来店時のお支払い金額${items.length > 1 ? '（合計）' : ''}<strong>${yen.format(info.total)}円（税込）</strong></p>
-      <p>次回ご来店時に、店舗にてお支払いくださいますようお願いいたします。</p>
-    </section>`;
-    return;
-  }
-  const message = info?.status === 'verification_required'
-    ? (lookup ? '照会コードをご確認ください。' : 'キャンセル料は店舗から案内された照会コードで確認できます。')
-    : 'キャンセル料を確認できませんでした。時間をおいて再度お試しください。';
-  target.insertAdjacentHTML('beforeend', `<form class="lookup-status">
-    <p>${message}</p>
-    <label>照会コード<input name="lookup" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="43" required></label>
-    <button type="submit">キャンセル料を確認する</button>
-  </form>`);
-  const form = target.querySelector('form');
-  form.elements.lookup.value = lookup || '';
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    checkSerial(serial, form.elements.lookup.value.trim());
-  });
-}
 </script>
 </body>
 </html>

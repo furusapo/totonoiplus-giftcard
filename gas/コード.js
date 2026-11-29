@@ -192,8 +192,7 @@ function checkGiftCard_(e) {
         serial: rowSerial,
         design: designCol !== -1 ? values[i][designCol] : "",
         expiry: formatDate_(values[i][expiryCol]),
-        status: publicGiftcardStatus_(values[i][statusCol], values[i][expiryCol]),
-        cancellations: publicCancellationResult_(e, rowSerial)
+        status: publicGiftcardStatus_(values[i][statusCol], values[i][expiryCol])
       });
     }
   }
@@ -754,15 +753,6 @@ function doPost(e) {
     giftcardAction = "";
   }
 
-  if (giftcardAction === "checkCancellation") {
-    try {
-      const request = JSON.parse(e.postData.contents);
-      return checkGiftCard_({parameter: {mode:'check', serial:request.serial, lookup:request.lookup}});
-    } catch (error) {
-      return jsonOutput_({found: false, code: 'unavailable'});
-    }
-  }
-
   if (giftcardAction === "saveIssueRecord") {
     return saveGiftcardIssueRecord_(e);
   }
@@ -1118,15 +1108,6 @@ function escapeGiftcardHtml_(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-function publicCancellationResult_(e, serial) {
-  if (e.parameter.mode !== 'check' || !e.parameter.lookup) return {status: 'verification_required'};
-  try {
-    return publicCancellationData_(serial, e.parameter.lookup);
-  } catch (error) {
-    return {status: 'unavailable'};
-  }
 }
 
 function giftcardTestDriveFolder_() {

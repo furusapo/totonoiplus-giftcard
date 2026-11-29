@@ -59,38 +59,15 @@ function staffRequest(params) {
     }
     case 'staff_cancel_use_v2': return JSON.parse(staffCancelUseV2_({parameter: params}).getContent());
     case 'cancellation_list': return cancellationData_(params.serial);
-    case 'cancellation_token': {
-      const serial = normalizeCancellationSerial_(params.serial);
-      const card = JSON.parse(checkGiftCard_({parameter: {serial}}).getContent());
-      if (!card.found) throw new Error('ギフトチケットを確認できません');
-      return {token: cancellationToken_(serial)};
-    }
     case 'cancellation_write': return writeCancellation_(params);
     default: throw new Error('操作を確認してください');
   }
-}
-
-function cancellationToken_(serial) {
-  const secret = PropertiesService.getScriptProperties().getProperty('GIFTCARD_LOOKUP_SECRET');
-  if (!secret || secret.length < 32) throw new Error('照会設定を確認してください');
-  const bytes = Utilities.computeHmacSha256Signature(normalizeCancellationSerial_(serial), secret);
-  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
 }
 
 function normalizeCancellationSerial_(serial) {
   const normalized = String(serial || '').trim().toUpperCase();
   if (!/^TG-\d{4,5}$/.test(normalized)) throw new Error('管理番号を確認してください');
   return normalized;
-}
-
-function hasCancellationToken_(serial, token) {
-  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
-  const expected = cancellationToken_(serial);
-  let difference = 0;
-  for (let index = 0; index < expected.length; index++) {
-    difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
-  }
-  return difference === 0;
 }
 
 function cancellationSheet_() {
@@ -117,19 +94,6 @@ function cancellationData_(serial) {
   const normalized = normalizeCancellationSerial_(serial);
   const events = cancellationRows_(cancellationSheet_()).filter(row => row[1] === normalized);
   return {rows: currentCancellationRows_(events), events};
-}
-
-function publicCancellationData_(serial, token) {
-  if (!hasCancellationToken_(serial, token)) return {status: 'verification_required'};
-  const pending = cancellationData_(serial).rows.filter(row => row[10] === '未精算');
-  if (pending.some(row => !Number.isSafeInteger(row[9]) || row[9] <= 0)) {
-    throw new Error('キャンセル料データを確認してください');
-  }
-  return {
-    status: 'verified',
-    items: pending.map(row => ({date: row[3], amount: row[9]})),
-    total: pending.reduce((total, row) => total + row[9], 0)
-  };
 }
 
 function cancellationText_(value, limit, required) {

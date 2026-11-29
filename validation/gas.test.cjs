@@ -55,7 +55,6 @@ function sandbox() {
     Session: {getActiveUser: () => ({getEmail: () => active})},
     PropertiesService: {getScriptProperties: () => ({getProperty: key => ({
       GIFTCARD_TEST_SPREADSHEET_ID: 'test', GIFTCARD_STORE_EMAIL: account,
-      GIFTCARD_LOOKUP_SECRET: 'unit-test-secret-not-a-real-key-0000'
     })[key]})},
     ContentService: {MimeType:{JSON:'json', JAVASCRIPT:'js'}, createTextOutput: content => ({
       getContent: () => content, setMimeType() {return this;}
@@ -68,7 +67,6 @@ function sandbox() {
     Utilities: {
       DigestAlgorithm: {SHA_256:'sha256'},
       computeDigest: (algorithm, value) => crypto.createHash(algorithm).update(value).digest(),
-      computeHmacSha256Signature: (value, key) => crypto.createHmac('sha256', key).update(value).digest(),
       base64EncodeWebSafe: value => Buffer.from(value).toString('base64url'),
       getUuid: crypto.randomUUID,
       formatDate: (date, _, pattern) => {
@@ -86,34 +84,29 @@ function sandbox() {
   const get = parameter => JSON.parse(context.doGet({parameter}).getContent());
   const staff = params => normal(context.staffRequest(params));
   const serial = 'TG-00001';
-  const lookup = staff({mode:'cancellation_token', serial}).token;
-  const check = (code = lookup, number = serial) => JSON.parse(context.doPost({
-    parameter:{}, postData:{contents:JSON.stringify({action:'checkCancellation', serial:number, lookup:code})}
-  }).getContent());
   const input = overrides => ({
     mode:'cancellation_write', action:'register', operator:'テスト担当', serial, requestId:crypto.randomUUID(),
     date:'2025-04-01', time:'12:00', cancelledAt:'2025-04-01T09:00', room:'テスト室', amount:'6500', ...overrides
   });
-  return {issued, sheets, serial, staff, get, check, input, setAccount: value => {active = value;}};
+  return {issued, sheets, serial, staff, get, input, setAccount: value => {active = value;}};
 }
 
-test('公開照会は明細の認証を要求し、未精算の日付・金額だけを返す', () => {
-  const {staff, check, input, issued, get, serial} = sandbox();
-  assert.equal(check().cancellations.total, 0);
+test('公開照会はキャンセル明細を返さず、登録後もチケットは未使用', () => {
+  const {staff, input, issued, get, serial} = sandbox();
   staff(input());
   assert.equal(issued.rows[1][7], '未使用');
-  assert.deepEqual(check().cancellations, {status:'verified', items:[{date:'2025-04-01', amount:6500}], total:6500});
-  assert.equal(check('x'.repeat(43)).cancellations.status, 'verification_required');
-  assert.equal(check(undefined, 'TG-00002').cancellations.status, 'verification_required');
   assert.deepEqual(Object.keys(get({mode:'check', serial})).sort(),
-    ['cancellations','design','expiry','found','serial','status']);
+    ['design','expiry','found','serial','status']);
   assert.equal(get({mode:'check', serial:'TG-00099'}).code, 'not_found');
   assert.equal(get({mode:'check', serial:'TG-00002'}).status, '期限切れ');
   assert.equal(get({mode:'check', serial:'TG-00003'}).status, '利用済');
 });
 
 test('複数件の合計、訂正履歴、精算・免除、再送と二重処理の防止', () => {
-  const {staff, check, input, serial} = sandbox();
+  const {staff, input, serial} = sandbox();
+  const total = () => staff({mode:'cancellation_list',serial}).rows
+    .filter(row => row[10] === '未精算').reduce((sum, row) => sum + row[9], 0);
+  assert.equal(total(), 0);
   const first = input({reservation:'test-a'});
   const {id} = staff(first);
   assert.equal(staff(first).id, id);
@@ -121,25 +114,25 @@ test('複数件の合計、訂正履歴、精算・免除、再送と二重処�
   assert.throws(() => staff(input({reservation:'test-a', id})), /登録済み/);
   const second = input({date:'2025-04-02', cancelledAt:'2025-04-02T09:30', amount:'2200'});
   const another = staff(second).id;
-  assert.equal(check().cancellations.total, 8700);
+  assert.equal(total(), 8700);
   const edit = input({action:'correct', id, version:first.requestId, reason:'金額の入力誤り', amount:'7000', reservation:'test-a'});
   staff(edit);
-  assert.equal(check().cancellations.total, 9200);
+  assert.equal(total(), 9200);
   const settle = input({action:'settle', id, version:edit.requestId});
   staff(settle);
   staff(settle);
   assert.throws(() => staff({...settle, requestId:crypto.randomUUID()}), /履歴が更新/);
-  assert.equal(check().cancellations.total, 2200);
+  assert.equal(total(), 2200);
   const waiver = input({action:'waive', id:another, version:second.requestId, reason:'店舗判断'});
   staff(waiver);
-  assert.equal(check().cancellations.total, 0);
+  assert.equal(total(), 0);
   const {events} = staff({mode:'cancellation_list', serial});
   assert.equal(events.length, 5);
   assert.deepEqual(events.filter(row => row[0] === id).map(row => row[9]), [6500, 7000, 7000]);
 });
 
 test('無効入力・権限外操作・障害と検証シートの取り違えを拒否する', () => {
-  const {staff, check, input, get, serial, sheets, setAccount} = sandbox();
+  const {staff, input, get, serial, sheets, setAccount} = sandbox();
   assert.throws(() => staff(input({amount:'-1'})), /整数円/);
   assert.throws(() => staff(input({date:'2025-02-30'})), /キャンセル日時/);
   assert.throws(() => staff(input({cancelledAt:'2025-04-02T09:30'})), /キャンセル日時/);
@@ -150,13 +143,13 @@ test('無効入力・権限外操作・障害と検証シートの取り違え�
   assert.throws(() => staff({mode:'staff_search', serial}), /ログイン/);
   assert.equal(get({mode:'staff_search', serial}).ok, false);
   sheets.delete('検証_当日キャンセル管理');
-  assert.equal(check().cancellations.status, 'unavailable');
+  assert.equal(get({mode:'check', serial}).found, true);
   sheets.delete('検証_発行履歴');
   assert.equal(get({mode:'check', serial}).code, 'unavailable');
 });
 
 test('従来の発行・在庫・検索・使用・使用取消', () => {
-  const {get, staff, check, sheets} = sandbox();
+  const {get, staff, sheets} = sandbox();
   assert.equal(get({action:'stock'}).stock[1], 47);
   const issue = get({data:JSON.stringify({requests:[{design:1, count:1}], expireDate:'2090/1/1'})});
   assert.equal(issue.ok, true);
@@ -170,7 +163,6 @@ test('従来の発行・在庫・検索・使用・使用取消', () => {
     operator:'操作担当', reviewer:'確認担当', contentConfirmed:true, auditConfirmed:true}).ok, true);
   assert.equal(get({mode:'check', serial}).status, '未使用');
   assert.equal(sheets.get('検証_操作履歴').rows.length, 2);
-  assert.equal(check(undefined, serial).cancellations.status, 'verification_required');
   assert.equal(get({mode:'check', serial:'TG-00049'}).code, 'not_found');
   assert.deepEqual(sheets.get('操作履歴').rows, [['履歴ID'], ['production']]);
   assert.equal(sheets.get('発行履歴').rows.length, 2);

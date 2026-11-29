@@ -335,7 +335,6 @@ button{
 .cancellation-total { font-size: 1.5rem; }
 .cancellation-total.pending { color: #9c2828; }
 .cancellation-item { border-top: 1px solid #bfa169; padding: 12px 0; }
-.cancellation [data-token] { overflow-wrap: anywhere; }
 .cancellation form { border: 1px solid #bfa169; padding: 12px; margin-top: 12px; }
 </style>
 </head>
@@ -577,8 +576,6 @@ async function showCancellations(section, serial){
       <h2>当日キャンセル管理</h2>
       <p>未精算合計 <strong class="cancellation-total ${total ? 'pending' : ''}">${roomFee(total)}</strong></p>
       <button type="button" data-action="register">当日キャンセル登録</button>
-      <button type="button" data-action="token">お客様用の照会コードを表示</button>
-      <p data-token hidden></p>
       <div data-form></div>
       <h3>キャンセル履歴</h3>
       ${rows.length ? rows.map(row => `
@@ -597,20 +594,8 @@ async function showCancellations(section, serial){
         </article>`).join('') : '<p>履歴はありません。</p>'}
     `;
     section.querySelectorAll('[data-action]').forEach(button => {
-      button.addEventListener('click', async () => {
+      button.addEventListener('click', () => {
         const {action, id} = button.dataset;
-        if (action === 'token') {
-          const target = section.querySelector('[data-token]');
-          target.hidden = false;
-          target.textContent = '確認中です…';
-          try {
-            const {token} = await api({mode:'cancellation_token', serial});
-            target.textContent = '照会コード（チケットをお持ちのお客様に案内） ' + token;
-          } catch (error) {
-            target.textContent = error.message;
-          }
-          return;
-        }
         openCancellationForm(section, serial, action, rows.find(row => row[0] === id));
       });
     });
