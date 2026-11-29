@@ -1,0 +1,242 @@
+const CANCELLATION_SHEET = '当日キャンセル管理';
+const CANCELLATION_COLUMNS = [
+  'キャンセルID', 'ギフトチケット管理番号', '予約ID', '対象予約日', '予約時間',
+  'キャンセル日時', 'お部屋名', 'お部屋利用料金（税込）', 'キャンセル料率',
+  'キャンセル料（税込）', '精算状況', '精算金額', '精算日', '登録日時',
+  '登録担当者', '精算担当者', '備考', '免除・訂正理由', '更新担当者',
+  '更新日時', '操作ID', '操作内容', '操作署名'
+];
+
+function giftcardSpreadsheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty('GIFTCARD_TEST_SPREADSHEET_ID');
+  if (!id) throw new Error('検証用スプレッドシートが未設定です');
+  const spreadsheet = SpreadsheetApp.openById(id);
+  const marker = spreadsheet.getSheetByName('検証環境');
+  if (!marker || marker.getRange('A1').getValue() !== 'TOTONOI_GIFTCARD_SANDBOX') {
+    throw new Error('検証用スプレッドシートを確認できません');
+  }
+  return spreadsheet;
+}
+
+function requireStoreAccount_() {
+  const allowed = PropertiesService.getScriptProperties().getProperty('GIFTCARD_STORE_EMAIL');
+  const active = Session.getActiveUser().getEmail();
+  if (!allowed || !active || allowed.trim().toLowerCase() !== active.toLowerCase()) {
+    throw new Error('店舗のGoogleアカウントでログインしてください');
+  }
+}
+
+function staffPage_() {
+  requireStoreAccount_();
+  return HtmlService.createHtmlOutputFromFile('Staff')
+    .setTitle('TOTONOI+｜スタッフ用')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function staffRequest(params) {
+  requireStoreAccount_();
+  params = Object.assign({}, params);
+  delete params.callback;
+  switch (params.mode) {
+    case 'staff_search': return JSON.parse(staffSearch_({parameter: params}).getContent());
+    case 'staff_use': {
+      const lock = LockService.getScriptLock();
+      lock.waitLock(10000);
+      try {
+        const result = JSON.parse(staffUse_({parameter: params}).getContent());
+        SpreadsheetApp.flush();
+        return result;
+      } finally {
+        lock.releaseLock();
+      }
+    }
+    case 'staff_cancel_use_v2': return JSON.parse(staffCancelUseV2_({parameter: params}).getContent());
+    case 'cancellation_list': return cancellationData_(params.serial);
+    case 'cancellation_token': {
+      const serial = normalizeCancellationSerial_(params.serial);
+      const card = JSON.parse(checkGiftCard_({parameter: {serial}}).getContent());
+      if (!card.found) throw new Error('ギフトチケットを確認できません');
+      return {token: cancellationToken_(serial)};
+    }
+    case 'cancellation_write': return writeCancellation_(params);
+    default: throw new Error('操作を確認してください');
+  }
+}
+
+function cancellationToken_(serial) {
+  const secret = PropertiesService.getScriptProperties().getProperty('GIFTCARD_LOOKUP_SECRET');
+  if (!secret || secret.length < 32) throw new Error('照会設定を確認してください');
+  const bytes = Utilities.computeHmacSha256Signature(normalizeCancellationSerial_(serial), secret);
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+}
+
+function normalizeCancellationSerial_(serial) {
+  const normalized = String(serial || '').trim().toUpperCase();
+  if (!/^TG-\d{4,5}$/.test(normalized)) throw new Error('管理番号を確認してください');
+  return normalized;
+}
+
+function hasCancellationToken_(serial, token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  const expected = cancellationToken_(serial);
+  let difference = 0;
+  for (let index = 0; index < expected.length; index++) {
+    difference |= expected.charCodeAt(index) ^ token.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+function cancellationSheet_() {
+  const sheet = giftcardSpreadsheet_().getSheetByName(CANCELLATION_SHEET);
+  const headers = sheet ? sheet.getRange(1, 1, 1, CANCELLATION_COLUMNS.length).getValues()[0] : [];
+  if (!sheet || CANCELLATION_COLUMNS.some((name, index) => headers[index] !== name)) {
+    throw new Error('当日キャンセル管理シートを確認してください');
+  }
+  return sheet;
+}
+
+// 版ごとの全項目を1行に保存する。現在の状態は各キャンセルIDの最終行。
+function cancellationRows_(sheet) {
+  return sheet.getDataRange().getValues().slice(1).map(row => row.map(value =>
+    value instanceof Date ? Utilities.formatDate(value, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss') : value
+  ));
+}
+
+function currentCancellationRows_(rows) {
+  return Array.from(new Map(rows.map(row => [row[0], row])).values());
+}
+
+function cancellationData_(serial) {
+  const normalized = normalizeCancellationSerial_(serial);
+  const events = cancellationRows_(cancellationSheet_()).filter(row => row[1] === normalized);
+  return {rows: currentCancellationRows_(events), events};
+}
+
+function publicCancellationData_(serial, token) {
+  if (!hasCancellationToken_(serial, token)) return {status: 'verification_required'};
+  const pending = cancellationData_(serial).rows.filter(row => row[10] === '未精算');
+  if (pending.some(row => !Number.isSafeInteger(row[9]) || row[9] <= 0)) {
+    throw new Error('キャンセル料データを確認してください');
+  }
+  return {
+    status: 'verified',
+    items: pending.map(row => ({date: row[3], amount: row[9]})),
+    total: pending.reduce((total, row) => total + row[9], 0)
+  };
+}
+
+function cancellationText_(value, limit, required) {
+  const text = String(value || '').trim();
+  if ((required && !text) || text.length > limit || /^[=+@-]/.test(text)) {
+    throw new Error('入力内容を確認してください');
+  }
+  return text;
+}
+
+function validCancellationDate_(date) {
+  if (!/^20\d\d-\d\d-\d\d$/.test(date)) return false;
+  const parsed = new Date(date + 'T00:00:00Z');
+  return !isNaN(parsed) && parsed.toISOString().slice(0, 10) === date;
+}
+
+function writeCancellation_(params) {
+  const serial = normalizeCancellationSerial_(params.serial);
+  const operator = cancellationText_(params.operator, 40, true);
+  const action = params.action;
+  const requestId = String(params.requestId || '');
+  if (!/^[a-f0-9-]{36}$/.test(requestId)) throw new Error('操作IDを確認してください');
+  const signatureInput = JSON.stringify(Object.keys(params).sort().map(key => [key, params[key]]));
+  const signature = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signatureInput));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = cancellationSheet_();
+    const rows = cancellationRows_(sheet);
+    const replay = rows.find(row => row[20] === requestId);
+    if (replay) {
+      if (replay[22] !== signature) throw new Error('操作IDは別の操作に使用済みです');
+      return {id: replay[0]};
+    }
+
+    const now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
+    const current = currentCancellationRows_(rows);
+    const original = action === 'register' ? null : current.find(row => row[0] === params.id && row[1] === serial);
+    if (action !== 'register' && (!original || original[10] !== '未精算' || original[20] !== params.version)) {
+      throw new Error('履歴が更新されました。再検索して状態を確認してください');
+    }
+    let row;
+    if (action === 'register' || action === 'correct') {
+      const card = JSON.parse(checkGiftCard_({parameter: {serial}}).getContent());
+      if (!card.found) throw new Error('ギフトチケットを確認できません');
+      const reservation = cancellationText_(params.reservation, 100, false);
+      const date = String(params.date || '');
+      const time = String(params.time || '');
+      const cancelledAt = String(params.cancelledAt || '').replace('T', ' ');
+      const room = cancellationText_(params.room, 100, true);
+      const amount = Number(params.amount);
+      if (!validCancellationDate_(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
+          !/^20\d\d-\d\d-\d\d ([01]\d|2[0-3]):[0-5]\d$/.test(cancelledAt) ||
+          cancelledAt.slice(0, 10) !== date || cancelledAt > now) {
+        throw new Error('キャンセル日時は予約日と同じ日本時間の日付で入力してください');
+      }
+      if (!/^\d{1,7}$/.test(String(params.amount || '')) || !Number.isSafeInteger(amount) || amount < 1) {
+        throw new Error('税込のお部屋利用料金を正の整数円で入力してください');
+      }
+      const duplicate = current.some(item => (!original || item[0] !== original[0]) &&
+        (reservation && item[2] ? item[2] === reservation :
+          item[1] === serial && item[3] === date && item[4] === time && item[6] === room));
+      if (duplicate) throw new Error('この予約は登録済みです。履歴を確認してください');
+      row = [original ? original[0] : Utilities.getUuid(), serial, reservation, date, time,
+        cancelledAt, room, amount, 1, amount, '未精算', '', '',
+        original ? original[13] : now, original ? original[14] : operator, '',
+        cancellationText_(params.memo, 500, false),
+        action === 'correct' ? cancellationText_(params.reason, 500, true) : ''];
+    } else if (action === 'settle' || action === 'waive') {
+      row = original.slice(0, 18);
+      if (action === 'settle') {
+        row[10] = '精算済み';
+        row[11] = row[9];
+        row[12] = now;
+        row[15] = operator;
+      } else {
+        row[10] = '免除済み';
+        row[17] = cancellationText_(params.reason, 500, true);
+      }
+    } else {
+      throw new Error('操作を確認してください');
+    }
+    row.push(operator, now, requestId, action, signature);
+    const range = sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length);
+    const numericColumns = [7, 8, 9, 11];
+    range.setNumberFormats([row.map((_, index) => numericColumns.includes(index) ? '0.########' : '@')]);
+    range.setValues([row]);
+    SpreadsheetApp.flush();
+    return {id: row[0]};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 検証プロジェクトのエディタから初回のみ実行する。
+function initializeGiftcardCancellationTest_() {
+  const spreadsheet = giftcardSpreadsheet_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (spreadsheet.getSheetByName(CANCELLATION_SHEET)) {
+      cancellationSheet_();
+      return;
+    }
+    const sheet = spreadsheet.insertSheet(CANCELLATION_SHEET);
+    sheet.getRange(1, 1, 1, CANCELLATION_COLUMNS.length).setValues([CANCELLATION_COLUMNS]);
+    sheet.setFrozenRows(1);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function setupGiftcardCancellationSandbox() {
+  requireStoreAccount_();
+  initializeGiftcardCancellationTest_();
+}

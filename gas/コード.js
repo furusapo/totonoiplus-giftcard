@@ -2,37 +2,49 @@ function doGet(e) {
   const mode = e.parameter.mode;
   const action = e.parameter.action;
   const callback = e.parameter.callback;
+  if (callback && !/^[a-zA-Z_$][0-9a-zA-Z_$]{0,79}$/.test(callback)) return jsonOutput_({ok:false});
 
-  if (mode === "check") return checkGiftCard(e);
-  if (mode === "use") return useGiftCard(e);
+  if (mode === "check") {
+    try { return checkGiftCard_({parameter: {serial: e.parameter.serial}}); }
+    catch (error) { return jsonOutput_({found: false, code: 'unavailable'}); }
+  }
+  if (mode === "staff") {
+    try { return staffPage_(); }
+    catch (error) { return HtmlService.createHtmlOutput('店舗のGoogleアカウントでログインしてください'); }
+  }
+  if (["use", "staff_search", "staff_use", "staff_cancel_use_v2"].includes(mode)) {
+    return jsonOutput_({ok: false, message: "店舗用の認証済み画面から操作してください"});
+  }
 
-  // スタッフ管理画面用
-  if (mode === "staff_search") return staffSearch(e);
-  if (mode === "staff_use") return staffUse(e);
-  if (mode === "staff_cancel_use_v2") return staffCancelUseV2(e);
+  if (action === "stock") return getStock_(e);
+  if (e.parameter.data) return issueGiftCard_(e);
 
-  if (action === "stock") return getStock(e);
-  if (e.parameter.data) return issueGiftCard(e);
-
-  return respond(callback, {
+  return respond_(callback, {
     ok: true,
     result: "success",
     message: "ギフトチケットAPIが実行中です"
   });
 }
 
-function issueGiftCard(e) {
+function issueGiftCard_(e) {
   const callback = e.parameter.callback;
 
+  const lock = LockService.getScriptLock();
   try {
+    lock.waitLock(10000);
     const data = JSON.parse(e.parameter.data || "{}");
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = giftcardSpreadsheet_();
     const sheet = ss.getSheetByName("発行履歴");
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
-    ensureStaffColumns(sheet);
+    ensureStaffColumns_(sheet);
 
     const requests = data.requests || [];
+    if (!Array.isArray(requests) || !requests.length || requests.length > 3 ||
+        requests.some(item => ![1, 2, 3].includes(Number(item.design)) ||
+          !Number.isInteger(Number(item.count)) || Number(item.count) < 1 || Number(item.count) > 50)) {
+      throw new Error("発行枚数を確認してください");
+    }
     const now = new Date();
     const issuedSerials = [];
 
@@ -41,7 +53,7 @@ function issueGiftCard(e) {
       const count = Number(item.count || 0);
 
       for (let i = 0; i < count; i++) {
-        const serial = getNextSerial(sheet, design);
+        const serial = getNextSerial_(sheet, design);
         issuedSerials.push(serial);
         sheet.appendRow([
           now,
@@ -59,7 +71,8 @@ function issueGiftCard(e) {
       }
     });
 
-    return respond(callback, {
+    SpreadsheetApp.flush();
+    return respond_(callback, {
       ok: true,
       result: "success",
       message: "発行履歴に保存しました",
@@ -67,15 +80,17 @@ function issueGiftCard(e) {
     });
 
   } catch (err) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       result: "error",
       message: err.message
     });
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
   }
 }
 
-function getNextSerial(sheet, design) {
+function getNextSerial_(sheet, design) {
   const values = sheet.getDataRange().getValues();
   const offset = { 1: 0, 2: 50, 3: 100 }[design] || 0;
   const min = offset + 1;
@@ -95,13 +110,13 @@ function getNextSerial(sheet, design) {
   throw new Error("デザイン" + design + "の在庫がありません");
 }
 
-function getStock(e) {
+function getStock_(e) {
   const callback = e.parameter.callback;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = giftcardSpreadsheet_();
   const sheet = ss.getSheetByName("発行履歴");
 
   if (!sheet) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       result: "error",
       message: "発行履歴シートが見つかりません"
@@ -122,7 +137,7 @@ function getStock(e) {
     if (num >= 101 && num <= 150) used[3]++;
   }
 
-  return respond(callback, {
+  return respond_(callback, {
     ok: true,
     result: "success",
     stock: {
@@ -133,21 +148,21 @@ function getStock(e) {
   });
 }
 
-function checkGiftCard(e) {
+function checkGiftCard_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
 
   if (!serial) {
-    return respond(callback, {
+    return respond_(callback, {
       found: false,
       message: "シリアル番号が入力されていません"
     });
   }
 
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("発行履歴");
+  const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
 
   if (!sheet) {
-    return respond(callback, {
+    return respond_(callback, {
       found: false,
       message: "発行履歴シートが見つかりません"
     });
@@ -156,13 +171,13 @@ function checkGiftCard(e) {
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(h => String(h).trim());
 
-  const serialCol = findHeader(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
-  const designCol = findHeader(headers, ["デザイン", "デザイン名"]);
-  const expiryCol = findHeader(headers, ["有効期限", "期限", "利用期限"]);
-  const statusCol = findHeader(headers, ["状態", "ステータス", "使用状態"]);
+  const serialCol = findHeader_(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
+  const designCol = findHeader_(headers, ["デザイン", "デザイン名"]);
+  const expiryCol = findHeader_(headers, ["有効期限", "期限", "利用期限"]);
+  const statusCol = findHeader_(headers, ["状態", "ステータス", "使用状態"]);
 
   if (serialCol === -1 || expiryCol === -1 || statusCol === -1) {
-    return respond(callback, {
+    return respond_(callback, {
       found: false,
       message: "必要な列が見つかりません"
     });
@@ -172,55 +187,57 @@ function checkGiftCard(e) {
     const rowSerial = String(values[i][serialCol] || "").trim().toUpperCase();
 
     if (rowSerial === serial) {
-      return respond(callback, {
+      return respond_(callback, {
         found: true,
         serial: rowSerial,
         design: designCol !== -1 ? values[i][designCol] : "",
-        expiry: formatDate(values[i][expiryCol]),
-        status: normalizeStatus(values[i][statusCol])
+        expiry: formatDate_(values[i][expiryCol]),
+        status: publicGiftcardStatus_(values[i][statusCol], values[i][expiryCol]),
+        cancellations: publicCancellationResult_(e, rowSerial)
       });
     }
   }
 
-  return respond(callback, {
+  return respond_(callback, {
     found: false,
+    code: "not_found",
     message: "該当するギフトチケットが見つかりません"
   });
 }
 
-function useGiftCard(e) {
+function useGiftCard_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
 
   if (!serial) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "シリアル番号が入力されていません"
     });
   }
 
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("発行履歴");
+  const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
 
   if (!sheet) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "発行履歴シートが見つかりません"
     });
   }
 
-  ensureStaffColumns(sheet);
+  ensureStaffColumns_(sheet);
 
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(h => String(h).trim());
 
-  const serialCol = findHeader(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
-  const statusCol = findHeader(headers, ["状態", "ステータス", "使用状態"]);
-  const usedAtCol = findHeader(headers, ["使用日時", "利用日時"]);
-  const usedStaffCol = findHeader(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
-  const memoCol = findHeader(headers, ["使用メモ", "利用メモ", "メモ"]);
+  const serialCol = findHeader_(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
+  const statusCol = findHeader_(headers, ["状態", "ステータス", "使用状態"]);
+  const usedAtCol = findHeader_(headers, ["使用日時", "利用日時"]);
+  const usedStaffCol = findHeader_(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
+  const memoCol = findHeader_(headers, ["使用メモ", "利用メモ", "メモ"]);
 
   if (serialCol === -1 || statusCol === -1) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "シリアル番号または状態の列が見つかりません"
     });
@@ -230,10 +247,10 @@ function useGiftCard(e) {
     const rowSerial = String(values[i][serialCol] || "").trim().toUpperCase();
 
     if (rowSerial === serial) {
-      const currentStatus = normalizeStatus(values[i][statusCol]);
+      const currentStatus = normalizeStatus_(values[i][statusCol]);
 
       if (currentStatus !== "未使用") {
-        return respond(callback, {
+        return respond_(callback, {
           ok: false,
           message: "このギフトチケットはすでに「" + currentStatus + "」です"
         });
@@ -244,49 +261,49 @@ function useGiftCard(e) {
       if (usedStaffCol !== -1) sheet.getRange(i + 1, usedStaffCol + 1).setValue("スタッフ画面");
       if (memoCol !== -1) sheet.getRange(i + 1, memoCol + 1).setValue("");
 
-      return respond(callback, {
+      return respond_(callback, {
         ok: true,
         message: serial + " を利用済みにしました"
       });
     }
   }
 
-  return respond(callback, {
+  return respond_(callback, {
     ok: false,
     message: "該当するギフトチケットが見つかりません"
   });
 }
 
-function staffSearch(e) {
+function staffSearch_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
 
   if (!serial) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "シリアル番号が入力されていません"
     });
   }
 
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("発行履歴");
+    const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
-    ensureStaffColumns(sheet);
+    ensureStaffColumns_(sheet);
 
     const values = sheet.getDataRange().getValues();
     const headers = values[0].map(h => String(h).trim());
 
-    const serialCol = findHeader(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
-    const designCol = findHeader(headers, ["デザイン", "デザイン名"]);
-    const issueDateCol = findHeader(headers, ["発行日", "購入日"]);
-    const expiryCol = findHeader(headers, ["有効期限", "期限", "利用期限"]);
-    const phoneCol = findHeader(headers, ["電話番号", "電話"]);
-    const staffCol = findHeader(headers, ["発行担当者", "担当者", "スタッフ"]);
-    const statusCol = findHeader(headers, ["状態", "ステータス", "使用状態"]);
-    const usedAtCol = findHeader(headers, ["使用日時", "利用日時"]);
-    const usedStaffCol = findHeader(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
-    const memoCol = findHeader(headers, ["使用メモ", "利用メモ", "メモ"]);
+    const serialCol = findHeader_(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
+    const designCol = findHeader_(headers, ["デザイン", "デザイン名"]);
+    const issueDateCol = findHeader_(headers, ["発行日", "購入日"]);
+    const expiryCol = findHeader_(headers, ["有効期限", "期限", "利用期限"]);
+    const phoneCol = findHeader_(headers, ["電話番号", "電話"]);
+    const staffCol = findHeader_(headers, ["発行担当者", "担当者", "スタッフ"]);
+    const statusCol = findHeader_(headers, ["状態", "ステータス", "使用状態"]);
+    const usedAtCol = findHeader_(headers, ["使用日時", "利用日時"]);
+    const usedStaffCol = findHeader_(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
+    const memoCol = findHeader_(headers, ["使用メモ", "利用メモ", "メモ"]);
 
     if (serialCol === -1 || statusCol === -1) {
       throw new Error("シリアル番号または状態の列が見つかりません");
@@ -296,18 +313,18 @@ function staffSearch(e) {
       const rowSerial = String(values[i][serialCol] || "").trim().toUpperCase();
 
       if (rowSerial === serial) {
-        return respond(callback, {
+        return respond_(callback, {
           ok: true,
           card: {
             serial: rowSerial,
             amount: "5,000円",
             design: designCol !== -1 ? values[i][designCol] : "",
-            issueDate: issueDateCol !== -1 ? formatDate(values[i][issueDateCol]) : "",
-            expiryDate: expiryCol !== -1 ? formatDate(values[i][expiryCol]) : "",
+            issueDate: issueDateCol !== -1 ? formatDate_(values[i][issueDateCol]) : "",
+            expiryDate: expiryCol !== -1 ? formatDate_(values[i][expiryCol]) : "",
             phone: phoneCol !== -1 ? values[i][phoneCol] : "",
             issueStaff: staffCol !== -1 ? values[i][staffCol] : "",
-            status: normalizeStatus(values[i][statusCol]),
-            usedAt: usedAtCol !== -1 ? formatDateTime(values[i][usedAtCol]) : "",
+            status: normalizeStatus_(values[i][statusCol]),
+            usedAt: usedAtCol !== -1 ? formatDateTime_(values[i][usedAtCol]) : "",
             usedStaff: usedStaffCol !== -1 ? values[i][usedStaffCol] : "",
             memo: memoCol !== -1 ? values[i][memoCol] : ""
           }
@@ -315,53 +332,53 @@ function staffSearch(e) {
       }
     }
 
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "該当するギフトチケットが見つかりません"
     });
 
   } catch (err) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: err.message
     });
   }
 }
 
-function staffUse(e) {
+function staffUse_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
   const staff = String(e.parameter.staff || "").trim();
   const memo = String(e.parameter.memo || "").trim();
 
   if (!serial) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "シリアル番号が入力されていません"
     });
   }
 
   if (!staff) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "対応スタッフが選択されていません"
     });
   }
 
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("発行履歴");
+    const sheet = giftcardSpreadsheet_().getSheetByName("発行履歴");
     if (!sheet) throw new Error("発行履歴シートが見つかりません");
 
-    ensureStaffColumns(sheet);
+    ensureStaffColumns_(sheet);
 
     const values = sheet.getDataRange().getValues();
     const headers = values[0].map(h => String(h).trim());
 
-    const serialCol = findHeader(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
-    const statusCol = findHeader(headers, ["状態", "ステータス", "使用状態"]);
-    const usedAtCol = findHeader(headers, ["使用日時", "利用日時"]);
-    const usedStaffCol = findHeader(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
-    const memoCol = findHeader(headers, ["使用メモ", "利用メモ", "メモ"]);
+    const serialCol = findHeader_(headers, ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]);
+    const statusCol = findHeader_(headers, ["状態", "ステータス", "使用状態"]);
+    const usedAtCol = findHeader_(headers, ["使用日時", "利用日時"]);
+    const usedStaffCol = findHeader_(headers, ["使用スタッフ", "利用スタッフ", "対応スタッフ"]);
+    const memoCol = findHeader_(headers, ["使用メモ", "利用メモ", "メモ"]);
 
     if (serialCol === -1 || statusCol === -1) {
       throw new Error("シリアル番号または状態の列が見つかりません");
@@ -371,10 +388,10 @@ function staffUse(e) {
       const rowSerial = String(values[i][serialCol] || "").trim().toUpperCase();
 
       if (rowSerial === serial) {
-        const currentStatus = normalizeStatus(values[i][statusCol]);
+        const currentStatus = normalizeStatus_(values[i][statusCol]);
 
         if (currentStatus !== "未使用") {
-          return respond(callback, {
+          return respond_(callback, {
             ok: false,
             message: "このギフトチケットはすでに「" + currentStatus + "」です"
           });
@@ -385,20 +402,20 @@ function staffUse(e) {
         sheet.getRange(i + 1, usedStaffCol + 1).setValue(staff);
         sheet.getRange(i + 1, memoCol + 1).setValue(memo);
 
-        return respond(callback, {
+        return respond_(callback, {
           ok: true,
           message: serial + " を利用済みにしました"
         });
       }
     }
 
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "該当するギフトチケットが見つかりません"
     });
 
   } catch (err) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: err.message
     });
@@ -416,7 +433,7 @@ function staffUse(e) {
  * ・別の確認担当
  * ・2項目の確認同意
  */
-function staffCancelUseV2(e) {
+function staffCancelUseV2_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
   const reasonCategory = String(e.parameter.reasonCategory || "").trim();
@@ -435,49 +452,49 @@ function staffCancelUseV2(e) {
   ];
 
   if (!serial) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "シリアル番号がありません"
     });
   }
 
   if (allowedCategories.indexOf(reasonCategory) === -1) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "訂正理由のカテゴリを選択してください"
     });
   }
 
   if (reasonDetail.length < 20) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "訂正理由の詳細を20文字以上で入力してください"
     });
   }
 
   if (!operator) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "操作担当者を選択してください"
     });
   }
 
   if (!reviewer) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "確認担当者を選択してください"
     });
   }
 
   if (operator === reviewer) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "確認担当者は操作担当者とは別の社員を選択してください"
     });
   }
 
   if (!contentConfirmed || !auditConfirmed) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "2つの確認項目にチェックしてください"
     });
@@ -488,41 +505,41 @@ function staffCancelUseV2(e) {
   try {
     lock.waitLock(10000);
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = giftcardSpreadsheet_();
     const sheet = ss.getSheetByName("発行履歴");
 
     if (!sheet) {
       throw new Error("発行履歴シートが見つかりません");
     }
 
-    ensureStaffColumns(sheet);
+    ensureStaffColumns_(sheet);
 
     const values = sheet.getDataRange().getValues();
     const headers = values[0].map(function(value) {
       return String(value || "").trim();
     });
 
-    const serialCol = findHeader(
+    const serialCol = findHeader_(
       headers,
       ["シリアル番号", "シリアル", "発行番号", "ギフトカード番号"]
     );
 
-    const statusCol = findHeader(
+    const statusCol = findHeader_(
       headers,
       ["状態", "ステータス", "使用状態"]
     );
 
-    const usedAtCol = findHeader(
+    const usedAtCol = findHeader_(
       headers,
       ["使用日時", "利用日時"]
     );
 
-    const usedStaffCol = findHeader(
+    const usedStaffCol = findHeader_(
       headers,
       ["使用スタッフ", "利用スタッフ", "対応スタッフ"]
     );
 
-    const memoCol = findHeader(
+    const memoCol = findHeader_(
       headers,
       ["使用メモ", "利用メモ", "メモ"]
     );
@@ -538,10 +555,10 @@ function staffCancelUseV2(e) {
 
       if (rowSerial !== serial) continue;
 
-      const currentStatus = normalizeStatus(values[i][statusCol]);
+      const currentStatus = normalizeStatus_(values[i][statusCol]);
 
       if (currentStatus !== "利用済") {
-        return respond(callback, {
+        return respond_(callback, {
           ok: false,
           message:
             "現在の状態は「" +
@@ -596,7 +613,7 @@ function staffCancelUseV2(e) {
 
       SpreadsheetApp.flush();
 
-      return respond(callback, {
+      return respond_(callback, {
         ok: true,
         message:
           serial +
@@ -605,13 +622,13 @@ function staffCancelUseV2(e) {
       });
     }
 
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: "該当するギフトチケットが見つかりません"
     });
 
   } catch (err) {
-    return respond(callback, {
+    return respond_(callback, {
       ok: false,
       message: err.message
     });
@@ -628,7 +645,7 @@ function staffCancelUseV2(e) {
  * 利用済み取消の監査ログシートを取得または作成
  */
 function ensureCancelAuditSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = giftcardSpreadsheet_();
   let sheet = ss.getSheetByName("操作履歴");
 
   const headers = [
@@ -660,7 +677,7 @@ function ensureCancelAuditSheet_() {
 }
 
 
-function ensureStaffColumns(sheet) {
+function ensureStaffColumns_(sheet) {
   const required = ["使用日時", "使用スタッフ", "使用メモ"];
   const lastCol = sheet.getLastColumn();
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim());
@@ -672,7 +689,7 @@ function ensureStaffColumns(sheet) {
   });
 }
 
-function normalizeStatus(value) {
+function normalizeStatus_(value) {
   const status = String(value || "未使用").trim();
   if (status === "利用済") return "利用済";
   if (status === "利用済み") return "利用済";
@@ -680,24 +697,24 @@ function normalizeStatus(value) {
   return status;
 }
 
-function respond(callback, obj) {
-  if (callback) return jsonpOutput(callback, obj);
-  return jsonOutput(obj);
+function respond_(callback, obj) {
+  if (callback) return jsonpOutput_(callback, obj);
+  return jsonOutput_(obj);
 }
 
-function jsonOutput(obj) {
+function jsonOutput_(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function jsonpOutput(callback, obj) {
+function jsonpOutput_(callback, obj) {
   return ContentService
     .createTextOutput(callback + "(" + JSON.stringify(obj) + ");")
     .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
-function findHeader(headers, candidates) {
+function findHeader_(headers, candidates) {
   for (const name of candidates) {
     const index = headers.indexOf(name);
     if (index !== -1) return index;
@@ -705,7 +722,7 @@ function findHeader(headers, candidates) {
   return -1;
 }
 
-function formatDate(value) {
+function formatDate_(value) {
   if (!value) return "";
   if (Object.prototype.toString.call(value) === "[object Date]") {
     return Utilities.formatDate(value, "Asia/Tokyo", "yyyy/MM/dd");
@@ -713,7 +730,7 @@ function formatDate(value) {
   return String(value);
 }
 
-function formatDateTime(value) {
+function formatDateTime_(value) {
   if (!value) return "";
   if (Object.prototype.toString.call(value) === "[object Date]") {
     return Utilities.formatDate(value, "Asia/Tokyo", "yyyy/MM/dd HH:mm");
@@ -735,6 +752,15 @@ function doPost(e) {
     }
   } catch (giftcardRouteError) {
     giftcardAction = "";
+  }
+
+  if (giftcardAction === "checkCancellation") {
+    try {
+      const request = JSON.parse(e.postData.contents);
+      return checkGiftCard_({parameter: {mode:'check', serial:request.serial, lookup:request.lookup}});
+    } catch (error) {
+      return jsonOutput_({found: false, code: 'unavailable'});
+    }
   }
 
   if (giftcardAction === "saveIssueRecord") {
@@ -774,10 +800,7 @@ function saveGiftcardPdfToDrive_(e) {
     }
 
     var folderName = "ギフトカードPDF";
-    var folders = DriveApp.getFoldersByName(folderName);
-    var folder = folders.hasNext()
-      ? folders.next()
-      : DriveApp.createFolder(folderName);
+    var folder = getOrCreateGiftcardFolder_(giftcardTestDriveFolder_(), folderName);
 
     var requestedName = String(requestData.fileName || "");
     var fileName = requestedName
@@ -833,13 +856,9 @@ function saveGiftcardPdfToDrive_(e) {
 /**
  * 初回のみ実行してGoogle Driveへのアクセスを許可する
  */
-function authorizeGiftcardDrive() {
+function authorizeGiftcardDrive_() {
   var folderName = "ギフトカードPDF";
-  var folders = DriveApp.getFoldersByName(folderName);
-
-  var folder = folders.hasNext()
-    ? folders.next()
-    : DriveApp.createFolder(folderName);
+  var folder = getOrCreateGiftcardFolder_(giftcardTestDriveFolder_(), folderName);
 
   Logger.log("Google Drive認証完了: " + folder.getUrl());
 }
@@ -887,7 +906,7 @@ function saveGiftcardIssueRecord_(e) {
     var timestamp = Utilities.formatDate(now, timezone, "yyyyMMdd_HHmmss");
 
     var rootFolder = getOrCreateGiftcardFolder_(
-      DriveApp.getRootFolder(),
+      giftcardTestDriveFolder_(),
       "ギフトカード発行記録"
     );
 
@@ -1099,4 +1118,30 @@ function escapeGiftcardHtml_(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function publicCancellationResult_(e, serial) {
+  if (e.parameter.mode !== 'check' || !e.parameter.lookup) return {status: 'verification_required'};
+  try {
+    return publicCancellationData_(serial, e.parameter.lookup);
+  } catch (error) {
+    return {status: 'unavailable'};
+  }
+}
+
+function giftcardTestDriveFolder_() {
+  const id = PropertiesService.getScriptProperties().getProperty('GIFTCARD_TEST_DRIVE_FOLDER_ID');
+  if (!id) throw new Error('検証用Driveフォルダが未設定です');
+  return DriveApp.getFolderById(id);
+}
+
+function publicGiftcardStatus_(status, expiry) {
+  const normalized = normalizeStatus_(status);
+  if (normalized !== '未使用') return normalized;
+  const raw = formatDate_(expiry).trim();
+  const match = raw.match(/^(20\d{2})[年\/-](\d{1,2})[月\/-](\d{1,2})日?$/);
+  if (!match) return normalized;
+  const date = match[1] + '-' + match[2].padStart(2, '0') + '-' + match[3].padStart(2, '0');
+  const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+  return validCancellationDate_(date) && date < today ? '期限切れ' : normalized;
 }

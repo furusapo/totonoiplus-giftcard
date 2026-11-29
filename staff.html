@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<base target="_top">
 <meta charset="UTF-8">
 <title>TOTONOI+｜スタッフ用 ギフトチケット管理</title>
 <meta name="description" content="TOTONOI+スタッフ専用のギフトチケット確認・利用処理画面です。">
@@ -330,6 +331,12 @@ button{
     padding:18px;
   }
 }
+.cancellation button { margin: 4px 4px 4px 0; min-height: 44px; }
+.cancellation-total { font-size: 1.5rem; }
+.cancellation-total.pending { color: #9c2828; }
+.cancellation-item { border-top: 1px solid #bfa169; padding: 12px 0; }
+.cancellation [data-token] { overflow-wrap: anywhere; }
+.cancellation form { border: 1px solid #bfa169; padding: 12px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -383,31 +390,23 @@ button{
 </div>
 
 <script>
-const GAS_URL = "https://script.google.com/macros/s/AKfycbxrRcaJSBI8QN1KWBogbD0MK222FtVBDvlmSnRN2nsEaSwrOyv7xqxtosK_Yk6nHnx8/exec";
 let currentCard = null;
+let searchVersion = 0;
 
 function api(params){
   return new Promise((resolve, reject) => {
-    const callbackName = 'jsonp_callback_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-
-    params.callback = callbackName;
-
-    window[callbackName] = function(data){
-      delete window[callbackName];
-      script.remove();
-      resolve(data);
-    };
-
-    const script = document.createElement('script');
-    script.src = GAS_URL + '?' + new URLSearchParams(params).toString();
-    script.onerror = function(){
-      delete window[callbackName];
-      script.remove();
-      reject(new Error('GASとの通信に失敗しました'));
-    };
-
-    document.body.appendChild(script);
+    if (typeof google === 'undefined' || !google.script?.run) {
+      reject(new Error('店舗用のApps Script画面を開いてください'));
+      return;
+    }
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).staffRequest(params);
   });
+}
+
+function escapeText(value){
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
 }
 
 async function searchCard(){
@@ -416,11 +415,20 @@ async function searchCard(){
 
   document.getElementById('result').innerHTML = '検索中...';
 
-  const res = await api({ mode:'staff_search', serial });
+  const version = ++searchVersion;
+  currentCard = null;
+  let res;
+  try {
+    res = await api({ mode:'staff_search', serial });
+  } catch (error) {
+    if (version === searchVersion) document.getElementById('result').textContent = error.message;
+    return;
+  }
+  if (version !== searchVersion) return;
 
   if(!res.ok){
     currentCard = null;
-    document.getElementById('result').innerHTML = '<div class="error">' + (res.message || '見つかりませんでした') + '</div>';
+    document.getElementById('result').innerHTML = '<div class="error">' + escapeText(res.message || '見つかりませんでした') + '</div>';
     return;
   }
 
@@ -429,17 +437,17 @@ async function searchCard(){
 
   document.getElementById('result').innerHTML = `
     <div class="card">
-      <div class="status ${used ? 'used':'unused'}">${currentCard.status}</div>
-      <div class="row">シリアル：${currentCard.serial}</div>
-      <div class="row">金額：${currentCard.amount || '5,000円'}</div>
-      <div class="row">発行日：${currentCard.issueDate || ''}</div>
-      <div class="row">有効期限：${currentCard.expiryDate || ''}</div>
-      <div class="row">電話番号：${currentCard.phone || ''}</div>
+      <div class="status ${used ? 'used':'unused'}">${escapeText(currentCard.status)}</div>
+      <div class="row">シリアル：${escapeText(currentCard.serial)}</div>
+      <div class="row">金額：${escapeText(currentCard.amount || '5,000円')}</div>
+      <div class="row">発行日：${escapeText(currentCard.issueDate || '')}</div>
+      <div class="row">有効期限：${escapeText(currentCard.expiryDate || '')}</div>
+      <div class="row">電話番号：${escapeText(currentCard.phone || '')}</div>
 
       ${used ? `
-        <div class="row">使用日時：${currentCard.usedAt || ''}</div>
-        <div class="row">対応スタッフ：${currentCard.usedStaff || ''}</div>
-        <div class="row">メモ：${currentCard.memo || ''}</div>
+        <div class="row">使用日時：${escapeText(currentCard.usedAt || '')}</div>
+        <div class="row">対応スタッフ：${escapeText(currentCard.usedStaff || '')}</div>
+        <div class="row">メモ：${escapeText(currentCard.memo || '')}</div>
 
         <div class="correctionPanel">
           <h2>利用済み処理の訂正</h2>
@@ -549,6 +557,130 @@ async function searchCard(){
       `}
     </div>
   `;
+  const section = document.createElement('section');
+  section.className = 'card cancellation';
+  document.getElementById('result').prepend(section);
+  await showCancellations(section, currentCard.serial);
+
+}
+
+const cancellationYen = new Intl.NumberFormat('ja-JP');
+const roomFee = amount => cancellationYen.format(amount) + '円（税込）';
+
+async function showCancellations(section, serial){
+  section.innerHTML = '<h2>当日キャンセル管理</h2><p role="status">確認中です…</p>';
+  try {
+    const {rows, events} = await api({mode:'cancellation_list', serial});
+    const pending = rows.filter(row => row[10] === '未精算');
+    const total = pending.reduce((sum, row) => sum + row[9], 0);
+    section.innerHTML = `
+      <h2>当日キャンセル管理</h2>
+      <p>未精算合計 <strong class="cancellation-total ${total ? 'pending' : ''}">${roomFee(total)}</strong></p>
+      <button type="button" data-action="register">当日キャンセル登録</button>
+      <button type="button" data-action="token">お客様用の照会コードを表示</button>
+      <p data-token hidden></p>
+      <div data-form></div>
+      <h3>キャンセル履歴</h3>
+      ${rows.length ? rows.map(row => `
+        <article class="cancellation-item">
+          <strong>${escapeText(row[3])} ${escapeText(row[4])} ${escapeText(row[6])}</strong>
+          <p>${roomFee(row[9])} · ${escapeText(row[10])}${row[12] ? ' · ' + escapeText(row[12]) : ''}</p>
+          ${row[10] === '未精算' ? ['精算完了','免除','訂正'].map((label, index) =>
+            '<button type="button" data-action="' + ['settle','waive','correct'][index] +
+            '" data-id="' + escapeText(row[0]) + '">' + label + '</button>').join('') : ''}
+          <details><summary>変更履歴</summary><ul>${events.filter(event => event[0] === row[0]).map(event =>
+            '<li>' + escapeText(event[19]) + ' · ' + escapeText(event[18]) + ' · ' +
+            escapeText(event[3]) + ' ' + escapeText(event[4]) + ' ' + escapeText(event[6]) +
+            ' · ' + escapeText(event[10]) + ' · ' + roomFee(event[9]) +
+            (event[17] ? ' · 理由 ' + escapeText(event[17]) : '') + '</li>'
+          ).join('')}</ul></details>
+        </article>`).join('') : '<p>履歴はありません。</p>'}
+    `;
+    section.querySelectorAll('[data-action]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const {action, id} = button.dataset;
+        if (action === 'token') {
+          const target = section.querySelector('[data-token]');
+          target.hidden = false;
+          target.textContent = '確認中です…';
+          try {
+            const {token} = await api({mode:'cancellation_token', serial});
+            target.textContent = '照会コード（チケットをお持ちのお客様に案内） ' + token;
+          } catch (error) {
+            target.textContent = error.message;
+          }
+          return;
+        }
+        openCancellationForm(section, serial, action, rows.find(row => row[0] === id));
+      });
+    });
+  } catch (error) {
+    section.querySelector('[role=status]').textContent = error.message;
+  }
+}
+
+function openCancellationForm(section, serial, action, row){
+  const target = section.querySelector('[data-form]');
+  const details = action === 'register' || action === 'correct';
+  const label = {register:'当日キャンセル登録', correct:'訂正', settle:'精算完了', waive:'免除'}[action];
+  target.innerHTML = `
+    <form>
+      <h3>${label}</h3>
+      ${details ? `
+        <label>予約ID（任意）<input name="reservation" maxlength="100"></label>
+        <label>対象予約日<input name="date" type="date" required></label>
+        <label>予約開始時刻<input name="time" type="time" required></label>
+        <label>キャンセル日時（日本時間）<input name="cancelledAt" type="datetime-local" required></label>
+        <label>お部屋名<input name="room" maxlength="100" required></label>
+        <label>予約時のお部屋利用料金（税込・円）<input name="amount" type="number" min="1" max="9999999" step="1" required></label>
+        <p>キャンセル料（100％） <output></output></p>
+        <label>備考<textarea name="memo" maxlength="500"></textarea></label>
+      ` : '<p>' + roomFee(row[9]) + '</p>'}
+      <label>担当者名<input name="operator" maxlength="40" required></label>
+      ${action === 'waive' || action === 'correct' ? '<label>理由<textarea name="reason" maxlength="500" required></textarea></label>' : ''}
+      <p role="status"></p>
+      <button type="submit">内容を確認する</button>
+    </form>`;
+  const form = target.querySelector('form');
+  if (details) {
+    if (row) {
+      const fields = {reservation:row[2], date:row[3], time:row[4],
+        cancelledAt:row[5].replace(' ', 'T').slice(0,16), room:row[6], amount:row[7], memo:row[16]};
+      Object.entries(fields).forEach(([key, value]) => { form.elements[key].value = value; });
+    }
+    const update = () => {
+      form.querySelector('output').textContent = form.elements.amount.value ? roomFee(Number(form.elements.amount.value)) : '—';
+    };
+    form.elements.amount.addEventListener('input', update);
+    update();
+  }
+  target.scrollIntoView({block:'nearest'});
+  let previousPayload = '';
+  let requestId;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = form.querySelector('[role=status]');
+    const button = form.querySelector('button');
+    const data = Object.fromEntries(new FormData(form));
+    const subject = details ? data.date + ' ' + data.time + ' ' + data.room : row[3] + ' ' + row[6];
+    const payment = action === 'settle' ? '\n店頭でのお支払いを確認しましたか？' : '';
+    if (!confirm(label + '\n' + serial + '\n' + subject + '\n' +
+      roomFee(details ? Number(data.amount) : row[9]) + '\n担当者 ' + data.operator +
+      (data.reason ? '\n理由 ' + data.reason : '') + payment + '\nこの内容で確定しますか？')) return;
+    const payload = JSON.stringify(data);
+    if (payload !== previousPayload) requestId = crypto.randomUUID();
+    previousPayload = payload;
+    button.disabled = true;
+    status.textContent = '処理中です…';
+    try {
+      await api({mode:'cancellation_write', serial, action, requestId,
+        id:row?.[0] || '', version:row?.[20] || '', ...data});
+      await showCancellations(section, serial);
+    } catch (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+    }
+  });
 }
 
 async function useCard(){
@@ -576,7 +708,7 @@ async function useCard(){
 
     if(!res.ok){
       alert(res.message || '更新できませんでした');
-      result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">更新失敗：' + (res.message || '原因不明') + '</p>');
+      result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">更新失敗：' + escapeText(res.message || '原因不明') + '</p>');
       return;
     }
 
@@ -588,7 +720,7 @@ async function useCard(){
     if(processing) processing.remove();
 
     alert('通信エラー：' + err.message);
-    result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">通信エラー：' + err.message + '</p>');
+    result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">通信エラー：' + escapeText(err.message) + '</p>');
   }
 }
 
