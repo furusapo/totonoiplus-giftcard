@@ -1576,6 +1576,12 @@ body:has(.screen[data-step="1"].active) .app{
 
 <script>
 const GAS_URL='https://script.google.com/macros/s/AKfycbxrRcaJSBI8QN1KWBogbD0MK222FtVBDvlmSnRN2nsEaSwrOyv7xqxtosK_Yk6nHnx8/exec';
+// GAS内(店舗アカウント限定の ?mode=issue)で開いたときは google.script.run で通信する。
+// GitHub Pages上(開発・動作確認用)では従来どおりの公開経路を使う。本番では公開経路はGAS側で閉じる。
+const IN_GAS=typeof google!=='undefined'&&!!google.script&&!!google.script.run;
+function gasCall(params){
+  return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).issueRequest(params));
+}
 const CARD_PRICE=5000;
 const ENVELOPE_SET_PRICE=400;
 const ENVELOPE_ONLY_PRICE=300;
@@ -1609,6 +1615,10 @@ function getInlineSignatureImage(){
 
 async function saveIssueRecordToDrive(record){
   try{
+    if(IN_GAS){
+      const res=await gasCall({mode:'save_issue_record',record:JSON.stringify({action:'saveIssueRecord',...record})});
+      return !!(res&&res.ok);
+    }
     await fetch(GAS_URL,{
       method:'POST',
       mode:'no-cors',
@@ -1827,6 +1837,7 @@ document.getElementById('submitBtn').onclick=()=>{
     signatureAt:new Date().toISOString()
   };
 
+  let script;
   const callbackName='giftCallback_'+Date.now();
   window[callbackName]=async res=>{
     delete window[callbackName];
@@ -1880,14 +1891,20 @@ document.getElementById('submitBtn').onclick=()=>{
     btn.textContent='ギフトチケットを発行する';
     goStep(4);
   };
-  const script=document.createElement('script');
-  script.src=GAS_URL+'?callback='+callbackName+'&data='+encodeURIComponent(JSON.stringify(payload));
-  script.onerror=()=>{
+  const failIssue=()=>{
     btn.classList.remove('loading');
     btn.textContent='ギフトチケットを発行する';
     alert('発行データの送信に失敗しました。通信またはGASを確認してください。');
   };
-  document.body.appendChild(script);
+  if(IN_GAS){
+    script={remove(){}};
+    gasCall({mode:'issue',data:JSON.stringify(payload)}).then(res=>{if(window[callbackName])window[callbackName](res)}).catch(failIssue);
+  }else{
+    script=document.createElement('script');
+    script.src=GAS_URL+'?callback='+callbackName+'&data='+encodeURIComponent(JSON.stringify(payload));
+    script.onerror=failIssue;
+    document.body.appendChild(script);
+  }
 };
 
 function loadStock(){
@@ -1901,6 +1918,10 @@ function loadStock(){
     }
     delete window[callbackName];
   };
+  if(IN_GAS){
+    gasCall({mode:'stock'}).then(res=>{if(window[callbackName])window[callbackName](res)}).catch(()=>{});
+    return;
+  }
   const script=document.createElement('script');
   script.src=GAS_URL+'?action=stock&callback='+callbackName;
   document.body.appendChild(script);
@@ -1914,23 +1935,25 @@ function parseCSV(text){
     if(ch==='"'&&next==='"'){cell+='"';i++}
     else if(ch==='"'){inQuotes=!inQuotes}
     else if(ch===','&&!inQuotes){row.push(cell);cell=''}
-    else if((ch==='\\n'||ch==='\\r')&&!inQuotes){if(ch==='\\r'&&next==='\\n')i++;row.push(cell);if(row.some(v=>String(v).trim()!==''))rows.push(row);row=[];cell=''}
+    else if((ch==='\n'||ch==='\r')&&!inQuotes){if(ch==='\r'&&next==='\n')i++;row.push(cell);if(row.some(v=>String(v).trim()!==''))rows.push(row);row=[];cell=''}
     else{cell+=ch}
   }
   if(cell||row.length){row.push(cell);rows.push(row)}
-  const headers=rows.shift().map(h=>h.replace(/^\\uFEFF/,'').trim());
+  const headers=rows.shift().map(h=>h.replace(/^\uFEFF/,'').trim());
   return rows.map(cols=>{const obj={};headers.forEach((h,i)=>obj[h]=(cols[i]||'').trim());return obj})
 }
 function getValue(obj,keys){for(const key of keys){if(obj[key]!==undefined&&obj[key]!=='')return obj[key]}return''}
+// 画面から削除された表示欄があってもエラーにしない(顧客名の表示を妨げない)
+function setTextIfPresent(id,text){const el=document.getElementById(id);if(el)el.textContent=text}
 function showInitialCustomer(){
   document.getElementById('autoCustomerName').textContent='電話番号入力後に自動表示';
-  document.getElementById('autoCustomerHistory').textContent='未連携';
-  document.getElementById('autoCustomerMemo').textContent='顧客台帳連携予定';
+  setTextIfPresent('autoCustomerHistory','未連携');
+  setTextIfPresent('autoCustomerMemo','顧客台帳連携予定');
 }
 function showNotFound(){
   document.getElementById('autoCustomerName').textContent='未登録';
-  document.getElementById('autoCustomerHistory').textContent='新規顧客';
-  document.getElementById('autoCustomerMemo').textContent='顧客データなし';
+  setTextIfPresent('autoCustomerHistory','新規顧客');
+  setTextIfPresent('autoCustomerMemo','顧客データなし');
 }
 function showCustomer(customer){
   const last=getValue(customer,['顧客名（姓）','姓']);
@@ -1944,14 +1967,25 @@ function showCustomer(customer){
   const memo=getValue(customer,['顧客メモ','メモ','備考'])||'';
   const member=getValue(customer,['会員/非会員','会員区分'])||'';
   document.getElementById('autoCustomerName').textContent=name;
-  document.getElementById('autoCustomerHistory').textContent=`${member} ／ 来店 ${count}回 ／ 累計 ${amount}円`;
-  document.getElementById('autoCustomerMemo').textContent=memo?`${memo} ／ ランク：${rank} ／ ポイント：${point}`:`ランク：${rank} ／ ポイント：${point}`;
+  setTextIfPresent('autoCustomerHistory',`${member} ／ 来店 ${count}回 ／ 累計 ${amount}円`);
+  setTextIfPresent('autoCustomerMemo',memo?`${memo} ／ ランク：${rank} ／ ポイント：${point}`:`ランク：${rank} ／ ポイント：${point}`);
 }
 
-fetch('customers.csv?v='+Date.now()).then(r=>{if(!r.ok)throw new Error('customers.csvが読めません');return r.text()}).then(text=>{customerData=parseCSV(text)}).catch(err=>console.warn(err));
+// 顧客情報: GAS内では電話番号が一致した1件だけをサーバーから取得する(全件は配らない)。
+// GitHub Pages上の開発用では、架空データの customers.csv を読む。実顧客データはGitHubに置かない。
+if(!IN_GAS)fetch('customers.csv?v='+Date.now()).then(r=>{if(!r.ok)throw new Error('customers.csvが読めません');return r.text()}).then(text=>{customerData=parseCSV(text)}).catch(err=>console.warn(err));
+let customerLookupSeq=0;
 document.getElementById('phone').addEventListener('input',e=>{
   const inputPhone=normalizePhone(e.target.value);
-  if(inputPhone.length<10){showNotFound();return}
+  if(inputPhone.length<10){customerLookupSeq++;showNotFound();return}
+  if(IN_GAS){
+    const seq=++customerLookupSeq;
+    gasCall({mode:'customer',phone:inputPhone}).then(res=>{
+      if(seq!==customerLookupSeq)return;
+      res&&res.found&&res.customer?showCustomer(res.customer):showNotFound();
+    }).catch(()=>{if(seq===customerLookupSeq)showNotFound()});
+    return;
+  }
   const customer=customerData.find(c=>normalizePhone(getValue(c,['電話番号','電話','携帯番号','TEL','tel','Phone']))===inputPhone);
   customer?showCustomer(customer):showNotFound();
 });
