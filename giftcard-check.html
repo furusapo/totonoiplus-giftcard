@@ -340,6 +340,14 @@ button:active{
 .reservation-policy {
     margin-top: 16px; padding: 16px; border: 1px solid #ad8a46; border-radius: 12px;
   }
+  .unpaid-notice {
+    margin-top: 16px; padding: 16px; border: 1px solid #d4af37; border-radius: 12px;
+    background: rgba(212,175,55,.08);
+  }
+  .unpaid-notice h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .unpaid-notice p { margin: 0 0 8px; line-height: 1.7; }
+  .unpaid-notice .unpaid-label { font-size: .9rem; opacity: .85; margin-bottom: 2px; }
+  .unpaid-notice .unpaid-amount { font-size: 1.9rem; font-weight: 700; color: #d4af37; letter-spacing: .02em; margin: 0 0 10px; }
   </style>
 </head>
 <body>
@@ -396,6 +404,24 @@ const cancellationPolicy = `
     <p>あらかじめご了承くださいますようお願いいたします。</p>
   </section>`;
 
+// 未精算のキャンセル料金の案内。金額は管理台帳から取得した値のみを、整数に検証してから表示する。
+// 項目がない(機能無効)・0円のときは表示しない。不正な値は例外にして「確認できませんでした」を出す。
+function unpaidNoticeHtml(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error('未精算金額を確認できませんでした');
+  }
+  if (value === 0) return '';
+  return `
+  <section class="unpaid-notice" id="unpaidNotice">
+    <h2>前回の当日キャンセルについて</h2>
+    <p>前回のご予約における当日キャンセル料金が未精算となっております。</p>
+    <p class="unpaid-label">次回ご来店時のお支払い金額</p>
+    <p class="unpaid-amount">${value.toLocaleString('ja-JP')}円</p>
+    <p>ご来店時にスタッフへお支払いください。</p>
+  </section>`;
+}
+
 function escapeCheckText(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -424,7 +450,12 @@ async function checkSerial(){
       result.innerHTML = '<h2>該当するギフトチケットが見つかりません</h2>';
       return;
     }
+    if (data.found === false && data.code === 'busy') {
+      result.innerHTML = '<h2 role="status">混み合っています</h2><p>しばらくしてから再度お試しください。</p>';
+      return;
+    }
     if (data.found !== true) throw new Error('有効期限を確認できませんでした');
+    const unpaidHtml = unpaidNoticeHtml(data.unpaidTotal);
     const status = ['利用済','利用済み','使用済','期限切れ'].includes(data.status) ? 'used' : 'ok';
     result.innerHTML = `
       <h2>確認結果</h2>
@@ -432,6 +463,7 @@ async function checkSerial(){
       <div class="row"><div class="k">有効期限</div><div class="v">${escapeCheckText(data.expiry || '-')}</div></div>
       <div class="row"><div class="k">状態</div><div class="v ${status}">${escapeCheckText(data.status || '-')}</div></div>
       <div class="row"><div class="k">デザイン</div><div class="v">${escapeCheckText(data.design || '-')}</div></div>
+      ${unpaidHtml}
       ${cancellationPolicy}
     `;
   } catch (error) {
