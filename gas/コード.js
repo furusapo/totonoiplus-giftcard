@@ -16,8 +16,14 @@ function doGet(e) {
     return jsonOutput_({ok: false, message: "店舗用の認証済み画面から操作してください"});
   }
 
-  if (action === "stock") return getStock_(e);
-  if (e.parameter.data) return issueGiftCard_(e);
+  if (mode === "issue") {
+    try { return issuePage_(); }
+    catch (error) { return HtmlService.createHtmlOutput('店舗のGoogleアカウントでログインしてください'); }
+  }
+
+  // 従来の公開経路(開発・検証用)。本番では閉じ、店舗アカウント限定の ?mode=issue を使う。
+  if (action === "stock") return legacyIssueOpen_() ? getStock_(e) : legacyIssueRejected_();
+  if (e.parameter.data) return legacyIssueOpen_() ? issueGiftCard_(e) : legacyIssueRejected_();
 
   return respond_(callback, {
     ok: true,
@@ -152,6 +158,10 @@ function checkGiftCard_(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
 
+  if (checkRateLimited_()) {
+    return respond_(callback, {found: false, code: "busy", message: "只今アクセスが集中しています。しばらくしてからお試しください"});
+  }
+
   if (!serial) {
     return respond_(callback, {
       found: false,
@@ -187,13 +197,18 @@ function checkGiftCard_(e) {
     const rowSerial = String(values[i][serialCol] || "").trim().toUpperCase();
 
     if (rowSerial === serial) {
-      return respond_(callback, {
+      const body = {
         found: true,
         serial: rowSerial,
         design: designCol !== -1 ? values[i][designCol] : "",
         expiry: formatDate_(values[i][expiryCol]),
         status: publicGiftcardStatus_(values[i][statusCol], values[i][expiryCol])
-      });
+      };
+      // 未精算のキャンセル料金の合計(円)。機能が無効な間は項目自体を返さない。
+      // 集計に失敗した場合は例外のまま上位で「確認できません」を返し、「未精算なし」とは扱わない。
+      const unpaid = publicUnpaidTotal_(rowSerial);
+      if (unpaid !== undefined) body.unpaidTotal = unpaid;
+      return respond_(callback, body);
     }
   }
 
@@ -738,6 +753,7 @@ function formatDateTime_(value) {
 }
 
 function doPost(e) {
+  if (!legacyIssueOpen_()) return legacyIssueRejected_();
 
   // ギフトカードPDFをGoogle Driveへ保存
   var giftcardAction = "";
