@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<title>TOTONOI+｜スタッフ用 ギフトチケット管理</title>
+<meta name="description" content="TOTONOI+スタッフ専用のギフトチケット確認・利用処理画面です。">
+<meta property="og:site_name" content="TOTONOI+">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TOTONOI+｜スタッフ用 ギフトチケット管理">
+<meta property="og:description" content="TOTONOI+スタッフ専用のギフトチケット確認・利用処理画面です。">
+<meta property="og:url" content="https://furusapo.github.io/totonoiplus-giftcard/staff-demo.html">
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+
+:root{
+  --staff-dark:#111a16;
+  --staff-green:#2458ad;
+  --staff-green2:#163c7b;
+  --staff-orange:#cda86a;
+  --staff-orange2:#9d7641;
+  --staff-paper:#f4f1ea;
+  --staff-card:#ffffff;
+  --staff-line:#d9d4c9;
+  --staff-text:#252a27;
+  --danger:#a94838;
+}
+
+html,body{
+  margin:0;
+  min-height:100%;
+}
+
+body{
+  margin:0;
+  padding:28px 18px 48px;
+  background:
+    linear-gradient(145deg,#14294d,#1d4584);
+  color:var(--staff-text);
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Kaku Gothic ProN",sans-serif;
+}
+
+.wrap{
+  width:100%;
+  max-width:720px;
+  margin:0 auto;
+  overflow:hidden;
+  border-radius:26px;
+  background:var(--staff-paper);
+  box-shadow:0 28px 80px rgba(0,0,0,.32);
+}
+
+.staffHeader{
+  padding:26px 28px 25px;
+  color:#fff;
+  background:
+    linear-gradient(135deg,#1f4f9b 0%,#163c7b 100%);
+  border-bottom:4px solid var(--staff-orange);
+}
+
+.staffHeaderTop{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:18px;
+}
+
+.staffBrand{
+  font-size:14px;
+  font-weight:800;
+  letter-spacing:.18em;
+  color:#e8ddc8;
+}
+
+.staffBadge{
+  padding:8px 13px;
+  border-radius:8px;
+  background:linear-gradient(135deg,#d6b47b,#a7804f);
+  color:#fff;
+  font-size:11px;
+  font-weight:900;
+  letter-spacing:.12em;
+}
+
+.staffHeader h1{
+  margin:0;
+  font-size:27px;
+  line-height:1.35;
+  letter-spacing:.03em;
+}
+
+.staffLead{
+  margin:9px 0 0;
+  color:#d4dfd9;
+  font-size:13px;
+  line-height:1.7;
+}
+
+.staffBody{
+  padding:26px 28px 30px;
+}
+
+.searchPanel{
+  padding:22px;
+  border:1px solid #d6d0c4;
+  border-radius:18px;
+  background:#fff;
+}
+
+.searchTitle{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-bottom:4px;
+  color:var(--staff-green);
+  font-size:15px;
+  font-weight:900;
+}
+
+.searchTitle::before{
+  content:"";
+  width:7px;
+  height:22px;
+  border-radius:4px;
+  background:linear-gradient(135deg,#d6b47b,#a7804f);
+}
+
+label{
+  display:block;
+  margin-top:16px;
+  color:#424944;
+  font-size:13px;
+  font-weight:800;
+}
+
+input,select,textarea,button{
+  width:100%;
+  box-sizing:border-box;
+  margin-top:8px;
+  padding:14px;
+  border-radius:10px;
+  border:1px solid #c9c7c0;
+  background:#fff;
+  font-size:16px;
+}
+
+input:focus,
+select:focus,
+textarea:focus{
+  outline:none;
+  border-color:#779583;
+  box-shadow:0 0 0 3px rgba(36,88,173,.12);
+}
+
+button{
+  border:0;
+  cursor:pointer;
+  color:#fff;
+  background:var(--staff-green);
+  font-weight:800;
+}
+
+.searchButton{
+  margin-top:14px;
+  background:linear-gradient(135deg,#2b63bc,#163c7b);
+}
+
+.use{
+  margin-top:20px;
+  background:linear-gradient(135deg,#a75c2e,#874422);
+}
+
+.card{
+  margin-top:22px;
+  padding:22px;
+  border-radius:18px;
+  background:var(--staff-card);
+  border:1px solid var(--staff-line);
+  box-shadow:0 8px 24px rgba(38,43,39,.06);
+}
+
+.status{
+  display:inline-block;
+  margin-bottom:14px;
+  padding:7px 12px;
+  border-radius:8px;
+  font-size:15px;
+  font-weight:900;
+}
+
+.unused{
+  color:#0b6f3d;
+  background:#e7f5ed;
+}
+
+.used{
+  color:#9d3429;
+  background:#fbe9e6;
+}
+
+.row{
+  margin-top:8px;
+  padding:9px 0;
+  border-bottom:1px solid #ece8df;
+  font-size:14px;
+  line-height:1.5;
+}
+
+.note{
+  margin:18px 2px 0;
+  color:#6b716d;
+  font-size:12px;
+  line-height:1.7;
+}
+
+.error{
+  margin-top:18px;
+  padding:14px;
+  border-radius:10px;
+  color:#9d3429;
+  background:#fbe9e6;
+  font-weight:800;
+}
+
+.correctionPanel{
+  margin-top:25px;
+  padding:20px;
+  border:2px solid var(--staff-orange);
+  border-radius:16px;
+  background:#fff7ed;
+}
+
+.correctionPanel h2{
+  margin:0 0 10px;
+  color:#975015;
+  font-size:18px;
+}
+
+.correctionPanel p{
+  color:#74542d;
+  font-size:13px;
+  line-height:1.7;
+}
+
+.correctionButton{
+  margin-top:18px;
+  background:linear-gradient(135deg,var(--staff-orange),var(--staff-orange2));
+}
+
+.correctionButton:disabled{
+  opacity:.42;
+  cursor:not-allowed;
+}
+
+.checkRow{
+  display:grid;
+  grid-template-columns:24px 1fr;
+  gap:10px;
+  align-items:flex-start;
+  margin-top:14px;
+  line-height:1.6;
+  font-size:14px;
+}
+
+.checkRow input{
+  width:20px;
+  height:20px;
+  margin:2px 0 0;
+  padding:0;
+}
+
+.countHint{
+  margin-top:5px;
+  color:#8b6d48;
+  text-align:right;
+  font-size:12px;
+}
+
+.auditNotice{
+  margin-top:14px;
+  color:#8b4b16;
+  font-size:12px;
+  line-height:1.7;
+}
+
+.staffWarning{
+  display:flex;
+  gap:9px;
+  align-items:flex-start;
+  margin-top:18px;
+  padding:13px 14px;
+  border-radius:11px;
+  color:#71502d;
+  background:#f2e9dc;
+  font-size:12px;
+  line-height:1.7;
+}
+
+@media(max-width:600px){
+  body{
+    padding:0;
+    background:var(--staff-dark);
+  }
+
+  .wrap{
+    min-height:100vh;
+    border-radius:0;
+  }
+
+  .staffHeader{
+    padding:23px 20px;
+  }
+
+  .staffHeader h1{
+    font-size:24px;
+  }
+
+  .staffBody{
+    padding:20px 16px 28px;
+  }
+
+  .searchPanel{
+    padding:18px;
+  }
+
+  .card{
+    padding:18px;
+  }
+}
+.cancellation button { margin: 4px 4px 4px 0; min-height: 44px; }
+.cancellation-total { font-size: 1.5rem; }
+.cancellation-total.pending { color: #9c2828; }
+.cancellation-item { border-top: 1px solid #bfa169; padding: 12px 0; }
+.cancellation form { border: 1px solid #bfa169; padding: 12px; margin-top: 12px; }
+.cancellation { overflow-wrap: anywhere; }
+.cancellation [role="status"]:empty { display: none; }
+.cancellation button:disabled { opacity: .65; cursor: default; }
+</style>
+<meta name="robots" content="noindex,nofollow">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="staffHeader">
+    <div class="staffHeaderTop">
+      <div class="staffBrand">TOTONOI+</div>
+      <div class="staffBadge">STAFF DEMO</div>
+    </div>
+
+    <h1>ギフトチケット管理</h1>
+
+    <p class="staffLead">
+      利用確認・利用処理・訂正対応を行う<br>
+      スタッフ専用の業務画面です。
+    </p>
+  </header>
+
+  <div class="staffBody">
+
+    <aside class="staffWarning" style="margin:0 0 18px"><strong>開発中・確認用デモ</strong><span>架空データのみ。実際の台帳には反映されません。<br>TG-00001：未精算8,000円<br>TG-00002：未精算なし<br>TG-00003：未精算12,000円<br>操作結果はページを再読み込みするとリセットされます。お客様用デモとは連動しません。</span></aside><div class="searchPanel">
+      <div class="searchTitle">ギフトチケットを検索</div>
+
+      <label for="serial">管理番号</label>
+      <input
+        id="serial"
+        placeholder="例：TG-00001" value="TG-00001"
+        autocomplete="off"
+      >
+
+      <button
+        class="searchButton"
+        onclick="searchCard()"
+      >
+        チケットを検索する
+      </button>
+    </div>
+
+    <div id="result"></div>
+
+    <div class="staffWarning">
+      <strong>スタッフ専用：</strong>
+      <span>
+        スプレッドシートを直接編集せず、
+        この管理画面から利用確認・処理を行ってください。
+      </span>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let currentCard = null;
+let searchVersion = 0;
+
+// Client preview: all changes are in memory and reset on reload.
+const demoCards = Object.fromEntries(['TG-00001','TG-00002','TG-00003'].map(serial=>[serial,{serial,status:'未使用',amount:'5,000円',issueDate:'2026/11/30',expiryDate:'2027/11/30',phone:'（デモ・非表示）'}]));
+const demoRows = [], demoEvents = [];
+function demoRecord(serial,amount,id){
+  return [id,serial,'DEMO','2026-11-30','15:00','2026-11-30 10:00','個室A',amount,100,amount,'未精算',0,'','','デモ担当','','','','デモ担当','2026-11-30 10:00',id,'登録',''];
+}
+for(const row of [demoRecord('TG-00001',8000,'D1'),demoRecord('TG-00003',12000,'D2')]){demoRows.push(row);demoEvents.push([...row]);}
+async function api(params){
+  const card=demoCards[params.serial.trim().toUpperCase()];
+  if(!card)return {ok:false,message:'該当するギフトチケットが見つかりません'};
+  const serial=card.serial;
+  switch(params.mode){
+    case 'staff_search':return {ok:true,card:{...card}};
+    case 'staff_use':Object.assign(card,{status:'使用済',usedAt:new Date().toLocaleString('ja-JP'),usedStaff:params.staff,memo:params.memo});return {ok:true,message:'デモ：使用済みにしました'};
+    case 'staff_cancel_use_v2':Object.assign(card,{status:'未使用',usedAt:'',usedStaff:'',memo:''});return {ok:true,message:'デモ：未使用へ戻しました',historyId:'DEMO'};
+    case 'cancellation_list':return {rows:demoRows.filter(r=>r[1]===serial).map(r=>[...r]),events:demoEvents.filter(r=>r[1]===serial).map(r=>[...r])};
+    case 'cancellation_write':{
+      let row=demoRows.find(r=>r[0]===params.id&&r[1]===serial);
+      if(params.action==='register'){row=demoRecord(serial,Number(params.amount),params.requestId);demoRows.push(row);}
+      else if(!row||row[10]!=='未精算')throw Error('対象の未精算記録がありません');
+      if(['register','correct'].includes(params.action)){
+        const n=Number(params.amount);if(!Number.isSafeInteger(n)||n<1)throw Error('料金を確認してください');
+        Object.assign(row,{2:params.reservation,3:params.date,4:params.time,5:params.cancelledAt,6:params.room,7:n,9:n,16:params.memo});
+      }
+      if(params.action==='settle'){row[10]='精算済';row[11]=row[9];row[12]=new Date().toLocaleString('ja-JP');row[15]=params.operator;}
+      if(params.action==='waive'){row[10]='免除';row[17]=params.reason;}
+      if(params.action==='correct')row[17]=params.reason;
+      row[18]=params.operator;row[19]=new Date().toLocaleString('ja-JP');row[20]=params.requestId;row[21]=params.action;demoEvents.push([...row]);return {ok:true};
+    }
+    default:throw Error('デモ対象外の操作です');
+  }
+}
+
+function escapeText(value){
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+}
+
+async function searchCard(){
+  const serial = document.getElementById('serial').value.trim();
+  if(!serial) return alert('シリアル番号を入力してください');
+
+  document.getElementById('result').innerHTML = '検索中...';
+
+  const version = ++searchVersion;
+  currentCard = null;
+  let res;
+  try {
+    res = await api({ mode:'staff_search', serial });
+  } catch (error) {
+    if (version === searchVersion) document.getElementById('result').textContent = error.message;
+    return;
+  }
+  if (version !== searchVersion) return;
+
+  if(!res.ok){
+    currentCard = null;
+    document.getElementById('result').innerHTML = '<div class="error">' + escapeText(res.message || '見つかりませんでした') + '</div>';
+    return;
+  }
+
+  currentCard = res.card;
+  const used = ['利用済','利用済み','使用済'].includes(currentCard.status);
+
+  document.getElementById('result').innerHTML = `
+    <div class="card">
+      <div class="status ${used ? 'used':'unused'}">${escapeText(currentCard.status)}</div>
+      <div class="row">シリアル：${escapeText(currentCard.serial)}</div>
+      <div class="row">金額：${escapeText(currentCard.amount || '5,000円')}</div>
+      <div class="row">発行日：${escapeText(currentCard.issueDate || '')}</div>
+      <div class="row">有効期限：${escapeText(currentCard.expiryDate || '')}</div>
+      <div class="row">電話番号：${escapeText(currentCard.phone || '')}</div>
+
+      ${used ? `
+        <div class="row">使用日時：${escapeText(currentCard.usedAt || '')}</div>
+        <div class="row">対応スタッフ：${escapeText(currentCard.usedStaff || '')}</div>
+        <div class="row">メモ：${escapeText(currentCard.memo || '')}</div>
+
+        <div class="correctionPanel">
+          <h2>利用済み処理の訂正</h2>
+
+          <p>
+            誤って利用済みにした場合のみ使用してください。
+            訂正内容はデモ内の操作履歴として表示されます。
+          </p>
+
+          <label>理由カテゴリ 必須</label>
+          <select id="cancelReasonCategory" onchange="validateCorrectionForm()">
+            <option value="">選択してください</option>
+            <option value="操作ミス">操作ミス</option>
+            <option value="シリアル入力ミス">シリアル入力ミス</option>
+            <option value="お客様都合">お客様都合</option>
+            <option value="システム障害">システム障害</option>
+            <option value="その他">その他</option>
+          </select>
+
+          <label>訂正理由の詳細 必須</label>
+          <textarea
+            id="cancelReasonDetail"
+            rows="4"
+            minlength="20"
+            placeholder="状況・原因・正しい処理内容を20文字以上で入力してください"
+            oninput="updateReasonCount();validateCorrectionForm()"
+          ></textarea>
+          <div class="countHint" id="reasonCount">0 / 20文字以上</div>
+
+          <label>操作担当者 必須</label>
+          <select id="cancelOperator" onchange="validateCorrectionForm()">
+            <option value="">選択してください</option>
+            <option>デモスタッフA</option>
+            <option>デモスタッフB</option>
+            <option>デモスタッフC</option>
+            <option>デモスタッフD</option>
+            <option>デモスタッフE</option>
+            <option>デモスタッフF</option>
+            <option>デモスタッフG</option>
+          </select>
+
+          <label>確認担当者 必須</label>
+          <select id="cancelReviewer" onchange="validateCorrectionForm()">
+            <option value="">別の社員を選択してください</option>
+            <option>デモスタッフA</option>
+            <option>デモスタッフB</option>
+            <option>デモスタッフC</option>
+            <option>デモスタッフD</option>
+            <option>デモスタッフE</option>
+            <option>デモスタッフF</option>
+            <option>デモスタッフG</option>
+          </select>
+
+          <label class="checkRow">
+            <input
+              id="cancelContentConfirmed"
+              type="checkbox"
+              onchange="validateCorrectionForm()"
+            >
+            <span>
+              操作担当者と確認担当者の2名で、
+              シリアル番号・訂正理由・現在の状態を確認しました。
+            </span>
+          </label>
+
+          <label class="checkRow">
+            <input
+              id="cancelAuditConfirmed"
+              type="checkbox"
+              onchange="validateCorrectionForm()"
+            >
+            <span>
+              この訂正が操作履歴へデモ内の履歴に記録されることを理解しました。
+            </span>
+          </label>
+
+          <button
+            class="correctionButton"
+            id="cancelUseButton"
+            onclick="cancelCardUseV2()"
+            disabled
+          >
+            利用済みを訂正（未使用へ戻す）
+          </button>
+
+          <div class="auditNotice">
+            ※ 操作担当者と確認担当者に同じ社員は指定できません。
+          </div>
+        </div>
+      ` : `
+        <label>対応スタッフ</label>
+        <select id="staff">
+          <option value="">選択してください</option>
+          <option>デモスタッフA</option>
+          <option>デモスタッフB</option>
+          <option>デモスタッフC</option>
+          <option>デモスタッフD</option>
+          <option>デモスタッフE</option>
+          <option>デモスタッフF</option>
+          <option>デモスタッフG</option>
+        </select>
+
+        <label>メモ</label>
+        <textarea id="memo" rows="3" placeholder="例：来店時に使用"></textarea>
+
+        <button class="use" onclick="useCard()">このギフトチケットを使用済みにする</button>
+      `}
+    </div>
+  `;
+  const section = document.createElement('section');
+  section.className = 'card cancellation';
+  document.getElementById('result').prepend(section);
+  await showCancellations(section, currentCard.serial);
+
+}
+
+const cancellationYen = new Intl.NumberFormat('ja-JP');
+const roomFee = amount => cancellationYen.format(amount) + '円（税込）';
+
+async function showCancellations(section, serial, message = ''){
+  section.innerHTML = '<h2>当日キャンセル管理</h2><p role="status">確認中です…</p>';
+  try {
+    const {rows, events} = await api({mode:'cancellation_list', serial});
+    if (!section.isConnected) return;
+    const pending = rows.filter(row => row[10] === '未精算');
+    const total = pending.reduce((sum, row) => sum + Number(row[9]), 0);
+    section.innerHTML = `
+      <h2>当日キャンセル管理</h2>
+      <p>未精算合計 <strong class="cancellation-total ${total ? 'pending' : ''}">${roomFee(total)}</strong></p>
+      <button type="button" data-action="register">当日キャンセル登録</button>
+      <p role="status">${escapeText(message)}</p>
+      <div data-form></div>
+      <h3>キャンセル履歴</h3>
+      ${rows.length ? rows.map(row => `
+        <article class="cancellation-item">
+          <strong>${escapeText(row[3])} ${escapeText(row[4])} ${escapeText(row[6])}</strong>
+          <p>${roomFee(row[9])} · ${escapeText(row[10])}${row[12] ? ' · ' + escapeText(row[12]) : ''}</p>
+          ${row[10] === '未精算' ? ['精算完了','免除','訂正'].map((label, index) =>
+            '<button type="button" data-action="' + ['settle','waive','correct'][index] +
+            '" data-id="' + escapeText(row[0]) + '">' + label + '</button>').join('') : ''}
+          <details><summary>変更履歴</summary><ul>${events.filter(event => event[0] === row[0]).map(event =>
+            '<li>' + escapeText(event[19]) + ' · ' + escapeText(event[18]) + ' · ' +
+            escapeText(event[3]) + ' ' + escapeText(event[4]) + ' ' + escapeText(event[6]) +
+            ' · ' + escapeText(event[10]) + ' · ' + roomFee(event[9]) +
+            (event[17] ? ' · 理由 ' + escapeText(event[17]) : '') + '</li>'
+          ).join('')}</ul></details>
+        </article>`).join('') : '<p>履歴はありません。</p>'}
+    `;
+    section.querySelectorAll('[data-action]').forEach(button => {
+      button.addEventListener('click', () => {
+        const {action, id} = button.dataset;
+        openCancellationForm(section, serial, action, rows.find(row => row[0] === id));
+      });
+    });
+  } catch (error) {
+    const status = section.querySelector('[role=status]');
+    status.textContent = [message, error.message].filter(Boolean).join(' ');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'キャンセル履歴を再取得';
+    retry.addEventListener('click', () => showCancellations(section, serial, message));
+    section.append(retry);
+  }
+}
+
+function openCancellationForm(section, serial, action, row){
+  const target = section.querySelector('[data-form]');
+  const details = action === 'register' || action === 'correct';
+  const label = {register:'当日キャンセル登録', correct:'訂正', settle:'精算完了', waive:'免除'}[action];
+  target.innerHTML = `
+    <form>
+      <h3>${label}</h3>
+      ${details ? `
+        <label>予約ID（任意）<input name="reservation" maxlength="100"></label>
+        <label>対象予約日<input name="date" type="date" required></label>
+        <label>予約開始時刻<input name="time" type="time" required></label>
+        <label>キャンセル日時（日本時間）<input name="cancelledAt" type="datetime-local" required></label>
+        <label>お部屋名<input name="room" maxlength="100" required></label>
+        <label>予約時のお部屋利用料金（税込・円）<input name="amount" type="number" min="1" max="9999999" step="1" required></label>
+        <p>キャンセル料（100％） <output></output></p>
+        <label>備考<textarea name="memo" maxlength="500"></textarea></label>
+      ` : '<p>' + roomFee(row[9]) + '</p>'}
+      <label>担当者名<input name="operator" maxlength="40" required></label>
+      ${action === 'waive' || action === 'correct' ? '<label>理由<textarea name="reason" maxlength="500" required></textarea></label>' : ''}
+      <p role="status"></p>
+      <button type="submit">内容を確認する</button>
+      <button type="button" data-close>閉じる</button>
+    </form>`;
+  const form = target.querySelector('form');
+  form.querySelector('[data-close]').addEventListener('click', () => target.replaceChildren());
+  if (details) {
+    if (row) {
+      const fields = {reservation:row[2], date:row[3], time:row[4],
+        cancelledAt:String(row[5]).replace(' ', 'T').slice(0,16), room:row[6], amount:row[7], memo:row[16]};
+      Object.entries(fields).forEach(([key, value]) => { form.elements[key].value = value; });
+    }
+    const update = () => {
+      form.querySelector('output').textContent = form.elements.amount.value ? roomFee(Number(form.elements.amount.value)) : '—';
+    };
+    form.elements.amount.addEventListener('input', update);
+    update();
+  }
+  target.scrollIntoView({block:'nearest'});
+  let previousPayload = '';
+  let requestId;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = form.querySelector('[role=status]');
+    const button = form.querySelector('[type=submit]');
+    if (button.disabled) return;
+    const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    const subject = details ? data.date + ' ' + data.time + ' ' + data.room : row[3] + ' ' + row[6];
+    const payment = action === 'settle' ? '\n店頭でのお支払いを確認しましたか？' : '';
+    if (!confirm(label + '\n' + serial + '\n' + subject + '\n' +
+      roomFee(details ? Number(data.amount) : row[9]) + '\n担当者 ' + data.operator +
+      (data.reason ? '\n理由 ' + data.reason : '') + payment + '\nこの内容で確定しますか？')) return;
+    const payload = JSON.stringify(data);
+    if (payload !== previousPayload) requestId = crypto.randomUUID();
+    previousPayload = payload;
+    const controls = section.querySelectorAll('button, input, textarea');
+    controls.forEach(control => { control.disabled = true; });
+    status.textContent = '処理中です…';
+    try {
+      await api({mode:'cancellation_write', serial, action, requestId,
+        id:row?.[0] || '', version:row?.[20] || '', ...data});
+      await showCancellations(section, serial, label + 'を記録しました。');
+    } catch (error) {
+      status.textContent = error.message;
+      controls.forEach(control => { control.disabled = false; });
+    }
+  });
+}
+
+async function useCard(){
+  if(!currentCard) return alert('ギフトチケット情報がありません');
+
+  const staff = document.getElementById('staff').value;
+  const memo = document.getElementById('memo').value.trim();
+
+  if(!staff) return alert('対応スタッフを選択してください');
+  if(!confirm('このギフトチケットを使用済みにします。よろしいですか？')) return;
+
+  const result = document.getElementById('result');
+  result.insertAdjacentHTML('beforeend', '<p id="processing" style="font-weight:bold;color:#8a5a44;">使用処理中です...</p>');
+
+  try {
+    const res = await api({
+      mode:'staff_use',
+      serial:currentCard.serial,
+      staff,
+      memo
+    });
+
+    const processing = document.getElementById('processing');
+    if(processing) processing.remove();
+
+    if(!res.ok){
+      alert(res.message || '更新できませんでした');
+      result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">更新失敗：' + escapeText(res.message || '原因不明') + '</p>');
+      return;
+    }
+
+    alert(res.message || '使用済みにしました');
+    await searchCard();
+
+  } catch(err) {
+    const processing = document.getElementById('processing');
+    if(processing) processing.remove();
+
+    alert('通信エラー：' + err.message);
+    result.insertAdjacentHTML('beforeend', '<p style="color:#b00020;font-weight:bold;">通信エラー：' + escapeText(err.message) + '</p>');
+  }
+}
+
+function updateReasonCount(){
+  const input = document.getElementById('cancelReasonDetail');
+  const count = document.getElementById('reasonCount');
+
+  if(!input || !count) return;
+
+  count.textContent =
+    input.value.trim().length +
+    ' / 20文字以上';
+}
+
+function validateCorrectionForm(){
+  const category = document.getElementById('cancelReasonCategory');
+  const detail = document.getElementById('cancelReasonDetail');
+  const operator = document.getElementById('cancelOperator');
+  const reviewer = document.getElementById('cancelReviewer');
+  const contentConfirmed = document.getElementById('cancelContentConfirmed');
+  const auditConfirmed = document.getElementById('cancelAuditConfirmed');
+  const button = document.getElementById('cancelUseButton');
+
+  if(
+    !category ||
+    !detail ||
+    !operator ||
+    !reviewer ||
+    !contentConfirmed ||
+    !auditConfirmed ||
+    !button
+  ){
+    return;
+  }
+
+  const valid =
+    category.value !== '' &&
+    detail.value.trim().length >= 20 &&
+    operator.value !== '' &&
+    reviewer.value !== '' &&
+    operator.value !== reviewer.value &&
+    contentConfirmed.checked &&
+    auditConfirmed.checked;
+
+  button.disabled = !valid;
+}
+
+async function cancelCardUseV2(){
+  if(!currentCard){
+    alert('ギフトチケット情報がありません');
+    return;
+  }
+
+  const reasonCategory =
+    document.getElementById('cancelReasonCategory').value;
+
+  const reasonDetail =
+    document.getElementById('cancelReasonDetail').value.trim();
+
+  const operator =
+    document.getElementById('cancelOperator').value;
+
+  const reviewer =
+    document.getElementById('cancelReviewer').value;
+
+  const contentConfirmed =
+    document.getElementById('cancelContentConfirmed').checked;
+
+  const auditConfirmed =
+    document.getElementById('cancelAuditConfirmed').checked;
+
+  if(!reasonCategory){
+    alert('理由カテゴリを選択してください');
+    return;
+  }
+
+  if(reasonDetail.length < 20){
+    alert('訂正理由の詳細を20文字以上で入力してください');
+    return;
+  }
+
+  if(!operator || !reviewer){
+    alert('操作担当者と確認担当者を選択してください');
+    return;
+  }
+
+  if(operator === reviewer){
+    alert('確認担当者は別の社員を選択してください');
+    return;
+  }
+
+  if(!contentConfirmed || !auditConfirmed){
+    alert('2つの確認項目にチェックしてください');
+    return;
+  }
+
+  const confirmed = confirm(
+    currentCard.serial +
+    ' を「利用済」から「未使用」へ戻します。\n\n' +
+    '操作担当：' + operator + '\n' +
+    '確認担当：' + reviewer + '\n' +
+    '理由：' + reasonCategory + '\n\n' +
+    'この操作は操作履歴へデモ内の履歴に記録されます。'
+  );
+
+  if(!confirmed) return;
+
+  const finalWord = prompt(
+    '最終確認として「訂正」と入力してください'
+  );
+
+  if(finalWord !== '訂正'){
+    alert('訂正処理を中止しました');
+    return;
+  }
+
+  const button = document.getElementById('cancelUseButton');
+  button.disabled = true;
+  button.textContent = '訂正処理中...';
+
+  try{
+    const res = await api({
+      mode:'staff_cancel_use_v2',
+      serial:currentCard.serial,
+      reasonCategory,
+      reasonDetail,
+      operator,
+      reviewer,
+      contentConfirmed:'true',
+      auditConfirmed:'true'
+    });
+
+    if(!res.ok){
+      alert(res.message || '訂正できませんでした');
+      button.textContent = '利用済みを訂正（未使用へ戻す）';
+      validateCorrectionForm();
+      return;
+    }
+
+    alert(
+      (res.message || '未使用へ戻しました') +
+      '\n\n履歴ID：' +
+      (res.historyId || '記録済み')
+    );
+
+    await searchCard();
+
+  }catch(error){
+    alert('通信エラー：' + error.message);
+    button.textContent = '利用済みを訂正（未使用へ戻す）';
+    validateCorrectionForm();
+  }
+}
+
+</script>
+</body>
+</html>
+
