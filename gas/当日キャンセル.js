@@ -1,6 +1,10 @@
-const TEST_ISSUE_SHEET = '検証_発行履歴';
-const TEST_AUDIT_SHEET = '検証_操作履歴';
-const CANCELLATION_SHEET = '検証_当日キャンセル管理';
+function giftcardProduction_() {
+  return PropertiesService.getScriptProperties().getProperty('GIFTCARD_ENVIRONMENT') === 'production';
+}
+
+function giftcardTabName_(name) {
+  return giftcardProduction_() ? name : '検証_' + name;
+}
 const TEST_ISSUE_HEADERS = [
   '送信日時', 'シリアル番号', 'デザイン', '発行日', '有効期限', '電話番号',
   '発行担当者', '状態', '使用日時', '使用スタッフ', '使用メモ'
@@ -14,13 +18,15 @@ const CANCELLATION_COLUMNS = [
 ];
 
 function giftcardSpreadsheet_() {
-  const id = PropertiesService.getScriptProperties().getProperty('GIFTCARD_TEST_SPREADSHEET_ID');
-  if (!id) throw new Error('検証用スプレッドシートが未設定です');
+  const production = giftcardProduction_();
+  const property = production ? 'GIFTCARD_PRODUCTION_SPREADSHEET_ID' : 'GIFTCARD_TEST_SPREADSHEET_ID';
+  const id = PropertiesService.getScriptProperties().getProperty(property);
+  if (!id) throw new Error('スプレッドシートが未設定です');
   const spreadsheet = SpreadsheetApp.openById(id);
-  const issueSheet = spreadsheet.getSheetByName(TEST_ISSUE_SHEET);
+  const issueSheet = spreadsheet.getSheetByName(giftcardTabName_('発行履歴'));
   const headers = issueSheet?.getRange(1, 1, 1, TEST_ISSUE_HEADERS.length).getValues()[0];
   if (!headers || TEST_ISSUE_HEADERS.some((header, index) => header !== headers[index])) {
-    throw new Error('検証用スプレッドシートを確認できません');
+    throw new Error('スプレッドシートの発行履歴を確認できません');
   }
   return spreadsheet;
 }
@@ -71,7 +77,7 @@ function normalizeCancellationSerial_(serial) {
 }
 
 function cancellationSheet_() {
-  const sheet = giftcardSpreadsheet_().getSheetByName(CANCELLATION_SHEET);
+  const sheet = giftcardSpreadsheet_().getSheetByName(giftcardTabName_('当日キャンセル管理'));
   const headers = sheet ? sheet.getRange(1, 1, 1, CANCELLATION_COLUMNS.length).getValues()[0] : [];
   if (!sheet || CANCELLATION_COLUMNS.some((name, index) => headers[index] !== name)) {
     throw new Error('当日キャンセル管理シートを確認してください');
@@ -188,17 +194,17 @@ function writeCancellation_(params) {
   }
 }
 
-// 検証プロジェクトのエディタから初回のみ実行する。
-function initializeGiftcardCancellationTest_() {
+// 運用環境に対応したキャンセル管理タブを初期化する。
+function initializeGiftcardCancellationSheet_() {
   const spreadsheet = giftcardSpreadsheet_();
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    if (spreadsheet.getSheetByName(CANCELLATION_SHEET)) {
+    if (spreadsheet.getSheetByName(giftcardTabName_('当日キャンセル管理'))) {
       cancellationSheet_();
       return;
     }
-    const sheet = spreadsheet.insertSheet(CANCELLATION_SHEET);
+    const sheet = spreadsheet.insertSheet(giftcardTabName_('当日キャンセル管理'));
     sheet.getRange(1, 1, 1, CANCELLATION_COLUMNS.length).setValues([CANCELLATION_COLUMNS]);
     sheet.setFrozenRows(1);
     SpreadsheetApp.flush();
@@ -209,5 +215,12 @@ function initializeGiftcardCancellationTest_() {
 
 function setupGiftcardCancellationSandbox() {
   requireStoreAccount_();
-  initializeGiftcardCancellationTest_();
+  if (giftcardProduction_()) throw new Error('この関数は検証専用です');
+  initializeGiftcardCancellationSheet_();
+}
+
+function setupGiftcardCancellationProduction() {
+  requireStoreAccount_();
+  if (!giftcardProduction_()) throw new Error('本番用の設定を確認してください');
+  initializeGiftcardCancellationSheet_();
 }

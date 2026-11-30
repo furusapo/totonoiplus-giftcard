@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 function sandbox() {
   const account = 'store@example.test';
   let active = account;
+  let environment;
   let held = false;
   const headers = '送信日時,シリアル番号,デザイン,発行日,有効期限,電話番号,発行担当者,状態,使用日時,使用スタッフ,使用メモ'.split(',');
   const sheets = new Map();
@@ -55,6 +56,7 @@ function sandbox() {
     Session: {getActiveUser: () => ({getEmail: () => active})},
     PropertiesService: {getScriptProperties: () => ({getProperty: key => ({
       GIFTCARD_TEST_SPREADSHEET_ID: 'test', GIFTCARD_STORE_EMAIL: account,
+      GIFTCARD_ENVIRONMENT: environment, GIFTCARD_PRODUCTION_SPREADSHEET_ID: 'test',
     })[key]})},
     ContentService: {MimeType:{JSON:'json', JAVASCRIPT:'js'}, createTextOutput: content => ({
       getContent: () => content, setMimeType() {return this;}
@@ -88,7 +90,7 @@ function sandbox() {
     mode:'cancellation_write', action:'register', operator:'テスト担当', serial, requestId:crypto.randomUUID(),
     date:'2025-04-01', time:'12:00', cancelledAt:'2025-04-01T09:00', room:'テスト室', amount:'6500', ...overrides
   });
-  return {issued, sheets, serial, staff, get, input, setAccount: value => {active = value;}};
+  return {issued, sheets, serial, staff, get, input, context, useProduction: () => {environment = 'production';}, setAccount: value => {active = value;}};
 }
 
 test('公開照会はキャンセル明細を返さず、登録後もチケットは未使用', () => {
@@ -167,4 +169,20 @@ test('従来の発行・在庫・検索・使用・使用取消', () => {
   assert.deepEqual(sheets.get('操作履歴').rows, [['履歴ID'], ['production']]);
   assert.equal(sheets.get('発行履歴').rows.length, 2);
   assert.equal(sheets.get('発行履歴').rows[1][7], '未使用');
+});
+
+test('明示的に本番を選択した場合だけ本番の台帳とキャンセル管理を使用する', () => {
+  const {useProduction, context, sheets, staff, get, input} = sandbox();
+  const serial = 'TG-00049';
+  assert.equal(get({mode:'check', serial}).code, 'not_found');
+  assert.throws(() => context.setupGiftcardCancellationProduction(), /本番用/);
+  useProduction();
+  assert.throws(() => context.setupGiftcardCancellationSandbox(), /検証専用/);
+  context.setupGiftcardCancellationProduction();
+  assert.equal(get({mode:'check', serial}).found, true);
+  assert.equal(get({mode:'check', serial:'TG-00001'}).code, 'not_found');
+  staff(input({serial}));
+  assert.equal(sheets.get('発行履歴').rows[1][7], '未使用');
+  assert.equal(sheets.get('当日キャンセル管理').rows.length, 2);
+  assert.equal(sheets.get('検証_当日キャンセル管理').rows.length, 1);
 });

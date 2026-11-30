@@ -336,6 +336,9 @@ button{
 .cancellation-total.pending { color: #9c2828; }
 .cancellation-item { border-top: 1px solid #bfa169; padding: 12px 0; }
 .cancellation form { border: 1px solid #bfa169; padding: 12px; margin-top: 12px; }
+.cancellation { overflow-wrap: anywhere; }
+.cancellation [role="status"]:empty { display: none; }
+.cancellation button:disabled { opacity: .65; cursor: default; }
 </style>
 </head>
 <body>
@@ -566,16 +569,18 @@ async function searchCard(){
 const cancellationYen = new Intl.NumberFormat('ja-JP');
 const roomFee = amount => cancellationYen.format(amount) + '円（税込）';
 
-async function showCancellations(section, serial){
+async function showCancellations(section, serial, message = ''){
   section.innerHTML = '<h2>当日キャンセル管理</h2><p role="status">確認中です…</p>';
   try {
     const {rows, events} = await api({mode:'cancellation_list', serial});
+    if (!section.isConnected) return;
     const pending = rows.filter(row => row[10] === '未精算');
-    const total = pending.reduce((sum, row) => sum + row[9], 0);
+    const total = pending.reduce((sum, row) => sum + Number(row[9]), 0);
     section.innerHTML = `
       <h2>当日キャンセル管理</h2>
       <p>未精算合計 <strong class="cancellation-total ${total ? 'pending' : ''}">${roomFee(total)}</strong></p>
       <button type="button" data-action="register">当日キャンセル登録</button>
+      <p role="status">${escapeText(message)}</p>
       <div data-form></div>
       <h3>キャンセル履歴</h3>
       ${rows.length ? rows.map(row => `
@@ -600,7 +605,13 @@ async function showCancellations(section, serial){
       });
     });
   } catch (error) {
-    section.querySelector('[role=status]').textContent = error.message;
+    const status = section.querySelector('[role=status]');
+    status.textContent = [message, error.message].filter(Boolean).join(' ');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'キャンセル履歴を再取得';
+    retry.addEventListener('click', () => showCancellations(section, serial, message));
+    section.append(retry);
   }
 }
 
@@ -625,12 +636,14 @@ function openCancellationForm(section, serial, action, row){
       ${action === 'waive' || action === 'correct' ? '<label>理由<textarea name="reason" maxlength="500" required></textarea></label>' : ''}
       <p role="status"></p>
       <button type="submit">内容を確認する</button>
+      <button type="button" data-close>閉じる</button>
     </form>`;
   const form = target.querySelector('form');
+  form.querySelector('[data-close]').addEventListener('click', () => target.replaceChildren());
   if (details) {
     if (row) {
       const fields = {reservation:row[2], date:row[3], time:row[4],
-        cancelledAt:row[5].replace(' ', 'T').slice(0,16), room:row[6], amount:row[7], memo:row[16]};
+        cancelledAt:String(row[5]).replace(' ', 'T').slice(0,16), room:row[6], amount:row[7], memo:row[16]};
       Object.entries(fields).forEach(([key, value]) => { form.elements[key].value = value; });
     }
     const update = () => {
@@ -645,8 +658,9 @@ function openCancellationForm(section, serial, action, row){
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const status = form.querySelector('[role=status]');
-    const button = form.querySelector('button');
-    const data = Object.fromEntries(new FormData(form));
+    const button = form.querySelector('[type=submit]');
+    if (button.disabled) return;
+    const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const subject = details ? data.date + ' ' + data.time + ' ' + data.room : row[3] + ' ' + row[6];
     const payment = action === 'settle' ? '\n店頭でのお支払いを確認しましたか？' : '';
     if (!confirm(label + '\n' + serial + '\n' + subject + '\n' +
@@ -655,15 +669,16 @@ function openCancellationForm(section, serial, action, row){
     const payload = JSON.stringify(data);
     if (payload !== previousPayload) requestId = crypto.randomUUID();
     previousPayload = payload;
-    button.disabled = true;
+    const controls = section.querySelectorAll('button, input, textarea');
+    controls.forEach(control => { control.disabled = true; });
     status.textContent = '処理中です…';
     try {
       await api({mode:'cancellation_write', serial, action, requestId,
         id:row?.[0] || '', version:row?.[20] || '', ...data});
-      await showCancellations(section, serial);
+      await showCancellations(section, serial, label + 'を記録しました。');
     } catch (error) {
       status.textContent = error.message;
-      button.disabled = false;
+      controls.forEach(control => { control.disabled = false; });
     }
   });
 }
@@ -863,3 +878,4 @@ async function cancelCardUseV2(){
 </script>
 </body>
 </html>
+
