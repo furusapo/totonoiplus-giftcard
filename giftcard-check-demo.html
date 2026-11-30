@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TOTONOI+｜ギフトチケット確認用デモ</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="お客様用のTOTONOI+ギフトチケット有効期限確認ページです。">
+<meta property="og:site_name" content="TOTONOI+">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TOTONOI+｜お客様用 ギフトチケット有効期限確認">
+<meta property="og:description" content="お客様用のTOTONOI+ギフトチケット有効期限確認ページです。">
+<meta property="og:url" content="https://furusapo.github.io/totonoiplus-giftcard/giftcard-check-demo.html">
+
+
+  <style>
+*{box-sizing:border-box}
+
+:root{
+  --black:#080808;
+  --black2:#17130e;
+  --black3:#221c14;
+  --gold:#d4b47a;
+  --gold2:#b58b4f;
+  --cream:#f7f0e4;
+  --muted:#c8bca8;
+  --line:rgba(212,180,122,.32);
+}
+
+html,body{
+  margin:0;
+  min-height:100%;
+}
+
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Kaku Gothic ProN",Arial,sans-serif;
+  color:var(--cream);
+  background:
+    radial-gradient(circle at 50% 0%,rgba(212,180,122,.10),transparent 35%),
+    linear-gradient(145deg,#050505 0%,#17130e 100%);
+}
+
+.wrap{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:34px 20px;
+}
+
+.customerCard{
+  width:100%;
+  max-width:500px;
+  position:relative;
+  overflow:hidden;
+  padding:34px 32px 30px;
+  border:1px solid var(--line);
+  border-radius:30px;
+  background:
+    linear-gradient(145deg,#111 0%,#1b1712 100%);
+  box-shadow:
+    0 30px 90px rgba(0,0,0,.55),
+    0 0 0 1px rgba(255,255,255,.02) inset;
+}
+
+.customerCard::before{
+  content:"";
+  position:absolute;
+  top:0;
+  left:0;
+  right:0;
+  height:4px;
+  background:linear-gradient(
+    90deg,
+    transparent,
+    var(--gold),
+    #f1d7a7,
+    var(--gold),
+    transparent
+  );
+}
+
+.customerType{
+  display:flex;
+  justify-content:center;
+  margin-bottom:24px;
+}
+
+.customerBadge{
+  display:inline-flex;
+  align-items:center;
+  padding:8px 17px;
+  border:1px solid rgba(212,180,122,.45);
+  border-radius:999px;
+  background:rgba(212,180,122,.08);
+  color:var(--gold);
+  font-size:11px;
+  font-weight:400;
+  letter-spacing:.11em;
+}
+
+.brand{
+  margin-bottom:10px;
+  text-align:center;
+  color:var(--gold);
+  font-family:Georgia,"Times New Roman",serif;
+  font-size:17px;
+  font-weight:700;
+  letter-spacing:.25em;
+}
+
+.eyebrow{
+  margin-bottom:9px;
+  text-align:center;
+  color:#ead3a7;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.24em;
+}
+
+h1{
+  margin:0;
+  color:#fffaf0;
+  text-align:center;
+  font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
+  font-size:28px;
+  font-weight:500;
+  line-height:1.55;
+  letter-spacing:.06em;
+}
+
+.lead{
+  margin:15px 0 28px;
+  color:var(--muted);
+  text-align:center;
+  font-size:calc(14px - 1pt);
+  line-height:1.9;
+}
+
+.inputArea{
+  padding:22px;
+  border:1px solid rgba(212,180,122,.20);
+  border-radius:20px;
+  background:rgba(255,255,255,.035);
+}
+
+label{
+  display:block;
+  margin-bottom:9px;
+  color:#d9cdbb;
+  font-size:13px;
+  font-weight:400;
+}
+
+input{
+  width:100%;
+  padding:17px 15px;
+  border:1px solid rgba(212,180,122,.42);
+  border-radius:13px;
+  outline:none;
+  background:#f9f6f0;
+  color:#15120e;
+  font-size:19px;
+  font-weight:400;
+  letter-spacing:.12em;
+  text-align:center;
+  transition:.2s ease;
+}
+
+input:focus{
+  border-color:var(--gold);
+  box-shadow:0 0 0 4px rgba(212,180,122,.12);
+}
+
+button{
+  width:100%;
+  margin-top:14px;
+  padding:16px;
+  border:1px solid #e3c58f;
+  border-radius:13px;
+  cursor:pointer;
+  background:linear-gradient(135deg,#d7ba83,#a97e42);
+  color:#17110a;
+  box-shadow:0 10px 26px rgba(181,139,79,.20);
+  font-size:15px;
+  font-weight:900;
+  letter-spacing:.06em;
+}
+
+button:active{
+  transform:translateY(1px);
+}
+
+.result{
+  display:none;
+  margin-top:22px;
+  padding:20px;
+  border:1px solid rgba(212,180,122,.28);
+  border-radius:18px;
+  background:#15120e;
+}
+
+.result h2{
+  margin:0 0 13px;
+  color:var(--gold);
+  font-size:18px;
+}
+
+.row{
+  display:flex;
+  justify-content:space-between;
+  gap:18px;
+  padding:11px 0;
+  border-bottom:1px solid rgba(212,180,122,.13);
+}
+
+.row:last-child{
+  border-bottom:0;
+}
+
+.k{
+  color:#a99d8b;
+  font-size:13px;
+}
+
+.v{
+  color:#fff8eb;
+  font-weight:800;
+  text-align:right;
+}
+
+.ok{
+  color:#87d5a2;
+}
+
+.used{
+  color:#ff998e;
+}
+
+.note{
+  margin:21px 0 0;
+  color:#8e8373;
+  text-align:center;
+  font-size:11px;
+  line-height:1.8;
+}
+
+@media(max-width:560px){
+  .wrap{
+    padding:18px 14px;
+  }
+
+  .customerCard{
+    padding:28px 20px 24px;
+    border-radius:24px;
+  }
+
+  h1{
+    font-size:24px;
+  }
+
+  .inputArea{
+    padding:18px;
+  }
+}
+
+/* customer-logo:start */
+.customerLogo{
+  display:flex;
+  justify-content:flex-end;
+  margin-bottom:18px;
+}
+.customerLogo img{
+  display:block;
+  width:120px;
+  max-width:100%;
+  height:auto;
+  max-height:64px;
+  object-fit:contain;
+  object-position:right center;
+}
+@media(max-width:560px){
+  .customerLogo img{
+    width:110px;
+    max-height:58px;
+  }
+}
+/* customer-logo:end */
+
+/* guest-refinement:start */
+.customerBadge .guestLabel{
+  color:#fff;
+}
+.customerType{
+  margin-bottom:20px;
+}
+.eyebrow{
+  margin-bottom:20px;
+}
+.customerCard h1{
+  line-height:1.3;
+}
+.lead{
+  margin:24px 0 24px;
+  line-height:1.65;
+}
+.customerCard::after{
+  content:"";
+  position:absolute;
+  bottom:0;
+  left:0;
+  right:0;
+  height:4px;
+  pointer-events:none;
+  background:linear-gradient(
+    90deg,transparent,var(--gold),#f1d7a7,var(--gold),transparent
+  );
+}
+.inputArea > button{
+  font-weight:400;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  background:linear-gradient(110deg,#f1d796 0%,#dbb96f 48%,#b58b4f 100%);
+  border-color:#f0d69e;
+}
+.buttonArrow{
+  display:block;
+  flex:0 0 7px;
+  width:7px;
+  height:7px;
+  border-top:1.25px solid currentColor;
+  border-right:1.25px solid currentColor;
+  transform:rotate(45deg);
+}
+.note{
+  color:#c8c3b8;
+}
+/* guest-refinement:end */
+.reservation-policy {
+    margin-top: 16px; padding: 16px; border: 1px solid #ad8a46; border-radius: 12px;
+  }
+  .unpaid-notice {
+    margin-top: 16px; padding: 16px; border: 1px solid #d4af37; border-radius: 12px;
+    background: rgba(212,175,55,.08);
+  }
+  .unpaid-notice h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .unpaid-notice p { margin: 0 0 8px; line-height: 1.7; }
+  .unpaid-notice .unpaid-label { font-size: .9rem; opacity: .85; margin-bottom: 2px; }
+  .unpaid-notice .unpaid-amount { font-size: 1.9rem; font-weight: 700; color: #d4af37; letter-spacing: .02em; margin: 0 0 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="customerCard">
+
+      <div id="customerLogo" class="customerLogo">
+        <img src="images/totonoi+_logo.png?v=1791373490522376000" alt="TOTONOI+" decoding="async">
+      </div>
+
+      <div class="customerType">
+        <div class="customerBadge">
+          FOR GUESTS　｜　<span class="guestLabel">お客様用</span>
+        </div>
+      </div>
+      <div class="eyebrow">GIFT TICKET</div>
+
+      <h1>
+        ギフトチケット<br>
+        有効期限確認
+      </h1>
+
+      <p class="lead">
+        ギフトチケット裏面の管理番号をご入力ください。
+      </p>
+
+      <aside style="border:1px solid #ad8a46;border-radius:12px;padding:12px;margin:0 0 18px;font-size:13px;line-height:1.8;color:#f7f0e4"><strong>開発中・確認用デモ</strong><br>架空データのみ。本番のチケット情報とは連携していません。<br>TG-00001：8,000円未精算<br>TG-00002：未精算なし<br>TG-00003：12,000円未精算</aside>
+      <div class="inputArea">
+        <label for="serial">ギフトチケット管理番号</label>
+        <input
+          id="serial"
+          placeholder="例：TG-00001" value="TG-00001"
+          autocomplete="off"
+        >
+        <button onclick="checkSerial()"><span>有効期限を確認する</span><span class="buttonArrow" aria-hidden="true"></span></button>
+      </div>
+
+      <div id="result" class="result"></div>
+
+      <p class="note">
+        ※ 管理番号がご不明な場合は、店舗スタッフまでお問い合わせください。
+      </p>
+
+    </div>
+  </div>
+
+<script>
+// Demo only: no connection to production or customer data.
+
+let checkVersion = 0;
+const cancellationPolicy = `
+  <section class="reservation-policy">
+    <h2>ご予約のキャンセルについて</h2>
+    <p>ギフトチケットを利用したご予約を当日にキャンセルされた場合は、ご予約いただいたお部屋の利用料金の100％をキャンセル料として、次回ご来店時にお支払いいただきます。</p>
+    <p>あらかじめご了承くださいますようお願いいたします。</p>
+  </section>`;
+
+// 未精算のキャンセル料金の案内。金額は管理台帳から取得した値のみを、整数に検証してから表示する。
+// 項目がない(機能無効)・0円のときは表示しない。不正な値は例外にして「確認できませんでした」を出す。
+function unpaidNoticeHtml(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error('未精算金額を確認できませんでした');
+  }
+  if (value === 0) return '';
+  return `
+  <section class="unpaid-notice" id="unpaidNotice">
+    <h2>前回の当日キャンセルについて</h2>
+    <p>前回のご予約における当日キャンセル料金が未精算となっております。</p>
+    <p class="unpaid-label">次回ご来店時のお支払い金額</p>
+    <p class="unpaid-amount">${value.toLocaleString('ja-JP')}円</p>
+    <p>ご来店時にスタッフへお支払いください。</p>
+  </section>`;
+}
+
+function escapeCheckText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+}
+
+async function checkSerial(){
+  const serial = document.getElementById('serial').value.trim().toUpperCase();
+  const result = document.getElementById('result');
+  const version = ++checkVersion;
+  result.style.display = 'block';
+  if (!serial) {
+    result.innerHTML = '<h2>シリアル番号を入力してください</h2>';
+    return;
+  }
+  result.innerHTML = '<h2 role="status">確認中です...</h2>';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const demoAmounts = {'TG-00001':8000,'TG-00002':0,'TG-00003':12000};
+    const data = Object.prototype.hasOwnProperty.call(demoAmounts,serial)
+      ? {found:true,serial,expiry:'2027/11/30',status:'未使用',design:'ゴールド',unpaidTotal:demoAmounts[serial]}
+      : {found:false,code:'not_found'};
+    if (version !== checkVersion) return;
+    if (data.found === false && data.code === 'not_found') {
+      result.innerHTML = '<h2>該当するギフトチケットが見つかりません</h2>';
+      return;
+    }
+    if (data.found === false && data.code === 'busy') {
+      result.innerHTML = '<h2 role="status">混み合っています</h2><p>しばらくしてから再度お試しください。</p>';
+      return;
+    }
+    if (data.found !== true) throw new Error('有効期限を確認できませんでした');
+    const unpaidHtml = unpaidNoticeHtml(data.unpaidTotal);
+    const status = ['利用済','利用済み','使用済','期限切れ'].includes(data.status) ? 'used' : 'ok';
+    result.innerHTML = `
+      <h2>確認結果</h2>
+      <div class="row"><div class="k">シリアル番号</div><div class="v">${escapeCheckText(data.serial || serial)}</div></div>
+      <div class="row"><div class="k">有効期限</div><div class="v">${escapeCheckText(data.expiry || '-')}</div></div>
+      <div class="row"><div class="k">状態</div><div class="v ${status}">${escapeCheckText(data.status || '-')}</div></div>
+      <div class="row"><div class="k">デザイン</div><div class="v">${escapeCheckText(data.design || '-')}</div></div>
+      ${unpaidHtml}
+      ${cancellationPolicy}
+    `;
+  } catch (error) {
+    if (version !== checkVersion) return;
+    result.innerHTML = '<h2 role="status">確認できませんでした</h2><p>時間をおいて再度お試しください。</p>';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+</script>
+</body>
+</html>
