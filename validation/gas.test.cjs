@@ -5,7 +5,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 
-function sandbox() {
+function sandbox({apiOnly = false, passcode} = {}) {
   const account = 'store@example.test';
   let active = account;
   let environment;
@@ -57,6 +57,7 @@ function sandbox() {
     PropertiesService: {getScriptProperties: () => ({getProperty: key => ({
       GIFTCARD_TEST_SPREADSHEET_ID: 'test', GIFTCARD_STORE_EMAIL: account,
       GIFTCARD_ENVIRONMENT: environment, GIFTCARD_PRODUCTION_SPREADSHEET_ID: 'test',
+      GIFTCARD_STAFF_PASSCODE_SHA256: passcode && crypto.createHash('sha256').update(passcode).digest('hex'),
     })[key]})},
     ContentService: {MimeType:{JSON:'json', JAVASCRIPT:'js'}, createTextOutput: content => ({
       getContent: () => content, setMimeType() {return this;}
@@ -79,7 +80,9 @@ function sandbox() {
     }
   });
   for (const name of ['コード.js', '当日キャンセル.js']) {
-    vm.runInContext(readFileSync(join(__dirname, '..', 'gas', name), 'utf8'), context);
+    const code = readFileSync(join(__dirname, '..', 'gas', name), 'utf8');
+    vm.runInContext(apiOnly ? code.replace('const STAFF_PAGES_API_ONLY = false;',
+      'const STAFF_PAGES_API_ONLY = true;') : code, context);
   }
   context.setupGiftcardCancellationSandbox();
   const normal = value => JSON.parse(JSON.stringify(value));
@@ -185,4 +188,27 @@ test('明示的に本番を選択した場合だけ本番の台帳とキャン�
   assert.equal(sheets.get('発行履歴').rows[1][7], '未使用');
   assert.equal(sheets.get('当日キャンセル管理').rows.length, 2);
   assert.equal(sheets.get('検証_当日キャンセル管理').rows.length, 1);
+});
+
+test('スタッフAPIは共通パスコードで保護し、既存の公開ルートを提供しない', () => {
+  const passcode = 'test-only-passcode-42314569';
+  const {context, get, input, serial, setAccount} = sandbox({apiOnly:true, passcode});
+  setAccount('');
+  const post = payload => JSON.parse(context.doPost({
+    parameter:{}, postData:{contents:JSON.stringify(payload)}
+  }).getContent());
+  const call = (code, params) => post({action:'staffPagesRequest', passcode:code, params});
+  assert.equal(get({mode:'check', serial}).ok, false);
+  assert.equal(post({action:'savePdf'}).ok, false);
+  assert.equal(call(undefined, {mode:'staff_search', serial}).code, 'staff_auth');
+  assert.equal(call('another-fake-passcode-12345', input()).code, 'staff_auth');
+  assert.equal(call(passcode, {mode:'staff_unlock'}).ok, true);
+  assert.equal(call(passcode, {mode:'staff_search', serial}).result.card.serial, serial);
+  assert.equal(call(passcode, {mode:'cancellation_list', serial}).result.rows.length, 0);
+  assert.equal(call(passcode, input()).ok, true);
+  assert.equal(call(passcode, {mode:'cancellation_list', serial}).result.rows.length, 1);
+  const inactive = sandbox();
+  assert.equal(JSON.parse(inactive.context.doPost({parameter:{}, postData:{
+    contents:JSON.stringify({action:'staffPagesRequest', passcode, params:{mode:'staff_unlock'}})
+  }}).getContent()).ok, false);
 });

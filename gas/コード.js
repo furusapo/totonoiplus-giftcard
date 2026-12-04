@@ -1,4 +1,7 @@
+const STAFF_PAGES_API_ONLY = false;
+
 function doGet(e) {
+  if (STAFF_PAGES_API_ONLY) return jsonOutput_({ok:false, message:'スタッフ用APIです'});
   const mode = e.parameter.mode;
   const action = e.parameter.action;
   const callback = e.parameter.callback;
@@ -738,6 +741,19 @@ function formatDateTime_(value) {
 }
 
 function doPost(e) {
+  if (STAFF_PAGES_API_ONLY) {
+    const body = e?.postData?.contents;
+    if (typeof body === 'string' && body.length <= 10000) {
+      let request;
+      try {
+        request = JSON.parse(body);
+      } catch (error) {
+        return jsonOutput_({ok:false, message:'不明なリクエストです'});
+      }
+      if (request?.action === 'staffPagesRequest') return staffPagesRequest_(request);
+    }
+    return jsonOutput_({ok:false, message:'不明なリクエストです'});
+  }
 
   // ギフトカードPDFをGoogle Driveへ保存
   var giftcardAction = "";

@@ -371,6 +371,13 @@ button:disabled { opacity: .65; cursor: default; }
 
   <div class="staffBody">
 
+    <form class="searchPanel" id="unlockForm" hidden>
+      <label for="staffPasscode">店舗の共通パスコード</label>
+      <input id="staffPasscode" type="password" required autocomplete="current-password">
+      <button type="submit" class="searchButton">スタッフ画面を開く</button>
+      <p role="status"></p>
+    </form>
+
     <form class="searchPanel" id="searchForm">
       <div class="searchTitle">ギフトチケットを検索</div>
 
@@ -419,14 +426,68 @@ function setWriting(value) {
   searchForm.querySelector('button').disabled = value;
 }
 
-function api(params){
-  return new Promise((resolve, reject) => {
-    if (typeof google === 'undefined' || !google.script?.run) {
-      reject(new Error('店舗用のApps Script画面を開いてください'));
-      return;
+// Set to the verified staff API deployment before publishing this page.
+const staffApiUrl = '';
+const embeddedInGas = typeof google !== 'undefined' && Boolean(google.script?.run);
+const unlockForm = document.getElementById('unlockForm');
+let staffPasscode = '';
+
+if (!embeddedInGas) {
+  unlockForm.hidden = false;
+  searchForm.hidden = true;
+  const passcodeInput = document.getElementById('staffPasscode');
+  const button = unlockForm.querySelector('button');
+  const status = unlockForm.querySelector('[role=status]');
+  unlockForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = '確認中…';
+    staffPasscode = passcodeInput.value.trim();
+    try {
+      await api({mode:'staff_unlock'});
+      passcodeInput.value = '';
+      unlockForm.hidden = true;
+      searchForm.hidden = false;
+      document.getElementById('serial').focus();
+    } catch (error) {
+      staffPasscode = '';
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
     }
-    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).staffRequest(params);
   });
+}
+
+async function api(params){
+  if (embeddedInGas) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).staffRequest(params);
+    });
+  }
+  if (!staffApiUrl) throw new Error('スタッフ用APIが未設定です。');
+  const response = await fetch(staffApiUrl, {
+    method:'POST',
+    credentials:'omit',
+    cache:'no-store',
+    headers:{'Content-Type':'text/plain;charset=UTF-8'},
+    body:JSON.stringify({action:'staffPagesRequest', passcode:staffPasscode, params})
+  });
+  if (!response.ok) throw new Error('GASとの通信に失敗しました。');
+  const data = await response.json();
+  if (data.code === 'staff_auth') {
+    staffPasscode = '';
+    currentCard = null;
+    searchVersion++;
+    searchForm.hidden = true;
+    document.getElementById('result').replaceChildren();
+    document.getElementById('searchStatus').textContent = '';
+    unlockForm.hidden = false;
+    unlockForm.querySelector('[role=status]').textContent = data.message;
+    document.getElementById('staffPasscode').focus();
+  }
+  if (!data.ok) throw new Error(data.message || '処理に失敗しました。');
+  return data.result;
 }
 
 function escapeText(value){

@@ -48,6 +48,36 @@ function staffPage_() {
 
 function staffRequest(params) {
   requireStoreAccount_();
+  return handleStaffRequest_(params);
+}
+
+function staffPagesRequest_(request) {
+  const properties = PropertiesService.getScriptProperties();
+  const expected = properties.getProperty('GIFTCARD_STAFF_PASSCODE_SHA256') || '';
+  const passcode = request.passcode;
+  if (!/^[a-f0-9]{64}$/.test(expected) || typeof passcode !== 'string' ||
+      !/^[A-Za-z0-9_-]{24,128}$/.test(passcode)) {
+    return jsonOutput_({ok:false, code:'staff_auth', message:'店舗の共通パスコードを確認してください'});
+  }
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, passcode);
+  const actual = Array.from(digest, byte => (byte & 255).toString(16).padStart(2, '0')).join('');
+  let mismatch = 0;
+  for (let index = 0; index < expected.length; index++) {
+    mismatch |= expected.charCodeAt(index) ^ actual.charCodeAt(index);
+  }
+  if (mismatch) {
+    return jsonOutput_({ok:false, code:'staff_auth', message:'店舗の共通パスコードを確認してください'});
+  }
+
+  try {
+    if (request.params?.mode === 'staff_unlock') return jsonOutput_({ok:true});
+    return jsonOutput_({ok:true, result:handleStaffRequest_(request.params)});
+  } catch (error) {
+    return jsonOutput_({ok:false, message:error.message});
+  }
+}
+
+function handleStaffRequest_(params) {
   params = Object.assign({}, params);
   delete params.callback;
   switch (params.mode) {
