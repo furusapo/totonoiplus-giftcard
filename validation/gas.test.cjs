@@ -17,6 +17,7 @@ function sandbox({apiOnly = false, passcode} = {}) {
       rows,
       getDataRange: () => ({getValues: () => rows.map(row => [...row])}),
       getLastRow: () => rows.length,
+      getMaxColumns: () => 26,
       getLastColumn: () => Math.max(0, ...rows.map(row => row.length)),
       appendRow: row => rows.push([...row]),
       setFrozenRows() {},
@@ -30,6 +31,7 @@ function sandbox({apiOnly = false, passcode} = {}) {
           }
         }
         return {
+          getValue: () => rows[row - 1]?.[column - 1] ?? '',
           getValues: () => Array.from({length:height}, (_, r) =>
             Array.from({length:width}, (_, c) => rows[row + r - 1]?.[column + c - 1] ?? '')),
           setValues,
@@ -192,7 +194,9 @@ test('明示的に本番を選択した場合だけ本番の台帳とキャン�
 
 test('スタッフAPIは共通パスコードで保護し、既存の公開ルートを提供しない', () => {
   const passcode = 'test-only-passcode-42314569';
-  const {context, get, input, serial, setAccount} = sandbox({apiOnly:true, passcode});
+  const {context, get, input, serial, setAccount, sheets} = sandbox({apiOnly:true, passcode});
+  const header = sheets.get('検証_当日キャンセル管理').rows[0];
+  assert.equal(header.pop(), '精算方法');
   setAccount('');
   const post = payload => JSON.parse(context.doPost({
     parameter:{}, postData:{contents:JSON.stringify(payload)}
@@ -212,8 +216,13 @@ test('スタッフAPIは共通パスコードで保護し、既存の公開ル�
   const {rows} = call(passcode, {mode:'cancellation_list', serial}).result;
   assert.equal(rows.length, 1);
   assert.deepEqual(notice(), {ok:true, hasPendingCancellation:true, pendingCancellationTotal:6500});
-  assert.equal(call(passcode, {...input(), action:'settle', id:record.result.id, version:rows[0][20]}).ok, true);
+  assert.equal(call(passcode, {...input(), action:'settle', id:record.result.id, version:rows[0][20], settlementMethod:'現金'}).ok, true);
   assert.deepEqual(notice(), {ok:true, hasPendingCancellation:false, pendingCancellationTotal:0});
+  const settled = call(passcode, {mode:'cancellation_list', serial}).result;
+  assert.equal(settled.rows[0][23], '現金');
+  assert.equal(settled.events[0][23] ?? '', '');
+  assert.equal(header[23], '精算方法');
+  assert.equal(settled.events[1][23], '現金');
   assert.deepEqual(get({mode:'customer_cancellation_notice', serial:'TG-99999'}), {ok:false, code:'not_found'});
   const inactive = sandbox();
   assert.equal(JSON.parse(inactive.context.doPost({parameter:{}, postData:{

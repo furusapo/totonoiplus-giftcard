@@ -9,6 +9,7 @@ const TEST_ISSUE_HEADERS = [
   '送信日時', 'シリアル番号', 'デザイン', '発行日', '有効期限', '電話番号',
   '発行担当者', '状態', '使用日時', '使用スタッフ', '使用メモ'
 ];
+const SETTLEMENT_METHOD_HEADER = '精算方法';
 const CANCELLATION_COLUMNS = [
   'キャンセルID', 'ギフトチケット管理番号', '予約ID', '対象予約日', '予約時間',
   'キャンセル日時', 'お部屋名', 'お部屋利用料金（税込）', 'キャンセル料率',
@@ -189,6 +190,7 @@ function writeCancellation_(params) {
       throw new Error('履歴が更新されました。再検索して状態を確認してください');
     }
     let row;
+    let settlementMethod = '';
     if (action === 'register' || action === 'correct') {
       const card = JSON.parse(checkGiftCard_({parameter: {serial}}).getContent());
       if (!card.found) throw new Error('ギフトチケットを確認できません');
@@ -218,6 +220,7 @@ function writeCancellation_(params) {
     } else if (action === 'settle' || action === 'waive') {
       row = original.slice(0, 18);
       if (action === 'settle') {
+        settlementMethod = cancellationText_(params.settlementMethod, 60, params.settlementMethod !== undefined);
         row[10] = '精算済み';
         row[11] = row[9];
         row[12] = now;
@@ -230,6 +233,22 @@ function writeCancellation_(params) {
       throw new Error('操作を確認してください');
     }
     row.push(operator, now, requestId, action, signature);
+    if (settlementMethod) {
+      const column = CANCELLATION_COLUMNS.length + 1;
+      if (sheet.getMaxColumns() < column) sheet.insertColumnAfter(column - 1);
+      const heading = sheet.getRange(1, column);
+      const currentHeading = heading.getValue();
+      if (currentHeading && currentHeading !== SETTLEMENT_METHOD_HEADER) {
+        throw new Error('当日キャンセル管理シートの精算方法列を確認してください');
+      }
+      if (!currentHeading) {
+        if (sheet.getLastColumn() >= column) {
+          throw new Error('当日キャンセル管理シートの精算方法列を確認してください');
+        }
+        heading.setValue(SETTLEMENT_METHOD_HEADER);
+      }
+      row.push(settlementMethod);
+    }
     const range = sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length);
     const numericColumns = [7, 8, 9, 11];
     range.setNumberFormats([row.map((_, index) => numericColumns.includes(index) ? '0.########' : '@')]);
@@ -252,7 +271,8 @@ function initializeGiftcardCancellationSheet_() {
       return;
     }
     const sheet = spreadsheet.insertSheet(giftcardTabName_('当日キャンセル管理'));
-    sheet.getRange(1, 1, 1, CANCELLATION_COLUMNS.length).setValues([CANCELLATION_COLUMNS]);
+    const headers = [...CANCELLATION_COLUMNS, SETTLEMENT_METHOD_HEADER];
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
     SpreadsheetApp.flush();
   } finally {
