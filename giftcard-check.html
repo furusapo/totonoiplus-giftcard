@@ -337,6 +337,9 @@ button:active{
   color:#c8c3b8;
 }
 /* guest-refinement:end */
+.reservation-policy {
+    margin-top: 16px; padding: 16px; border: 1px solid #ad8a46; border-radius: 12px;
+  }
 </style>
 </head>
 <body>
@@ -385,6 +388,13 @@ button:active{
 <script>
 const GAS_URL = "https://script.google.com/macros/s/AKfycbxrRcaJSBI8QN1KWBogbD0MK222FtVBDvlmSnRN2nsEaSwrOyv7xqxtosK_Yk6nHnx8/exec";
 
+const cancellationPolicy = `
+  <section class="reservation-policy">
+    <h2>ご予約のキャンセルについて</h2>
+    <p>ギフトチケットを利用したご予約を当日にキャンセルされた場合は、ご予約いただいたお部屋の利用料金の100％をキャンセル料として、次回ご来店時にお支払いいただきます。</p>
+    <p>あらかじめご了承くださいますようお願いいたします。</p>
+  </section>`;
+
 async function checkSerial(){
   const serial = document.getElementById("serial").value.trim().toUpperCase();
   const result = document.getElementById("result");
@@ -416,6 +426,7 @@ async function checkSerial(){
       <div class="row"><div class="k">有効期限</div><div class="v">${data.expiry || "-"}</div></div>
       <div class="row"><div class="k">状態</div><div class="v ${statusClass}">${data.status || "-"}</div></div>
       <div class="row"><div class="k">デザイン</div><div class="v">${data.design || "-"}</div></div>
+      ${cancellationPolicy}
     `;
   }catch(e){
     result.innerHTML="<h2>確認できませんでした</h2><p>時間をおいて再度お試しください。</p>";
