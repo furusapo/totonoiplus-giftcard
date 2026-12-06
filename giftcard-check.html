@@ -451,7 +451,11 @@ async function showCancellationNotice(notice, serial, version) {
     if (version !== lookupVersion) return;
     if (data.hasPendingCancellation) {
       notice.className = 'reservation-policy';
-      notice.textContent = 'このギフトチケットには、未精算の当日キャンセル料があります。次回ご来店時に店舗でお支払いください。';
+      const total = data.pendingCancellationTotal;
+      const amount = Number.isSafeInteger(total) && total >= 0
+        ? '未精算の当日キャンセル料は ' + new Intl.NumberFormat('ja-JP').format(total) + '円（税込）です。'
+        : 'このギフトチケットには、未精算の当日キャンセル料があります。';
+      notice.textContent = amount + '次回ご来店時に店舗でお支払いください。';
     } else {
       notice.replaceChildren();
     }

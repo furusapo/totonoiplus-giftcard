@@ -206,14 +206,14 @@ test('スタッフAPIは共通パスコードで保護し、既存の公開ル�
   assert.equal(call(passcode, {mode:'staff_search', serial}).result.card.serial, serial);
   assert.equal(call(passcode, {mode:'cancellation_list', serial}).result.rows.length, 0);
   const notice = () => get({mode:'customer_cancellation_notice', serial});
-  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:false});
+  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:false, pendingCancellationTotal:0});
   const record = call(passcode, input());
   assert.equal(record.ok, true);
   const {rows} = call(passcode, {mode:'cancellation_list', serial}).result;
   assert.equal(rows.length, 1);
-  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:true});
+  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:true, pendingCancellationTotal:6500});
   assert.equal(call(passcode, {...input(), action:'settle', id:record.result.id, version:rows[0][20]}).ok, true);
-  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:false});
+  assert.deepEqual(notice(), {ok:true, hasPendingCancellation:false, pendingCancellationTotal:0});
   assert.deepEqual(get({mode:'customer_cancellation_notice', serial:'TG-99999'}), {ok:false, code:'not_found'});
   const inactive = sandbox();
   assert.equal(JSON.parse(inactive.context.doPost({parameter:{}, postData:{

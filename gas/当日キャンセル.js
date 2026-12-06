@@ -138,7 +138,12 @@ function customerCancellationNotice_(serial) {
     const card = JSON.parse(checkGiftCard_({parameter:{serial:normalized}}).getContent());
     if (!card.found) return jsonOutput_({ok:false, code:'not_found'});
     const {rows} = cancellationData_(normalized);
-    return jsonOutput_({ok:true, hasPendingCancellation:rows.some(row => row[10] === '未精算')});
+    const pending = rows.filter(row => row[10] === '未精算');
+    const pendingCancellationTotal = pending.reduce((total, row) => total + Number(row[9]), 0);
+    if (!Number.isSafeInteger(pendingCancellationTotal) || pendingCancellationTotal < 0) {
+      return jsonOutput_({ok:false, code:'unavailable'});
+    }
+    return jsonOutput_({ok:true, hasPendingCancellation:pending.length > 0, pendingCancellationTotal});
   } catch (error) {
     return jsonOutput_({ok:false, code:'unavailable'});
   }
