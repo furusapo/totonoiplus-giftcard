@@ -340,7 +340,7 @@ button:active{
 .reservation-policy {
     margin-top: 16px; padding: 16px; border: 1px solid #ad8a46; border-radius: 12px;
   }
-  </style>
+</style>
 </head>
 <body>
   <div class="wrap">
@@ -388,7 +388,9 @@ button:active{
 <script>
 const GAS_URL = "https://script.google.com/macros/s/AKfycbxrRcaJSBI8QN1KWBogbD0MK222FtVBDvlmSnRN2nsEaSwrOyv7xqxtosK_Yk6nHnx8/exec";
 
-let checkVersion = 0;
+const cancellationApiUrl = 'https://script.google.com/macros/s/AKfycbzvLa9fPYfpXvM3SKxw2nRYRSlxuBVk510tFZyaBwKIob3fCTPekm8ETF75hdmvqk5d/exec';
+let lookupVersion = 0;
+
 const cancellationPolicy = `
   <section class="reservation-policy">
     <h2>ご予約のキャンセルについて</h2>
@@ -396,52 +398,69 @@ const cancellationPolicy = `
     <p>あらかじめご了承くださいますようお願いいたします。</p>
   </section>`;
 
-function escapeCheckText(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
-  })[char]);
-}
-
 async function checkSerial(){
-  const serial = document.getElementById('serial').value.trim().toUpperCase();
-  const result = document.getElementById('result');
-  const version = ++checkVersion;
-  result.style.display = 'block';
-  if (!serial) {
-    result.innerHTML = '<h2>シリアル番号を入力してください</h2>';
+  const version = ++lookupVersion;
+  const serial = document.getElementById("serial").value.trim().toUpperCase();
+  const result = document.getElementById("result");
+
+  if(!serial){
+    result.style.display="block";
+    result.innerHTML="<h2>シリアル番号を入力してください</h2>";
     return;
   }
-  result.innerHTML = '<h2 role="status">確認中です...</h2>';
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(GAS_URL + '?mode=check&serial=' + encodeURIComponent(serial), {signal:controller.signal, cache:'no-store'});
-    if (!response.ok) throw new Error('取得できませんでした');
-    const data = await response.json();
-    if (version !== checkVersion) return;
-    if (data.found === false && data.code === 'not_found') {
-      result.innerHTML = '<h2>該当するギフトチケットが見つかりません</h2>';
+  result.style.display="block";
+  result.innerHTML="<h2>確認中です...</h2>";
+
+  try{
+    const res = await fetch(GAS_URL + "?mode=check&serial=" + encodeURIComponent(serial));
+    const data = await res.json();
+
+    if (version !== lookupVersion) return;
+    if(!data.found){
+      result.innerHTML="<h2>該当するギフトチケットが見つかりません</h2>";
       return;
     }
-    if (data.found !== true) throw new Error('有効期限を確認できませんでした');
-    const status = ['利用済','利用済み','使用済','期限切れ'].includes(data.status) ? 'used' : 'ok';
+
+    const statusClass =
+      data.status === "使用済" || data.status === "期限切れ" ? "used" : "ok";
+
     result.innerHTML = `
       <h2>確認結果</h2>
-      <div class="row"><div class="k">シリアル番号</div><div class="v">${escapeCheckText(data.serial || serial)}</div></div>
-      <div class="row"><div class="k">有効期限</div><div class="v">${escapeCheckText(data.expiry || '-')}</div></div>
-      <div class="row"><div class="k">状態</div><div class="v ${status}">${escapeCheckText(data.status || '-')}</div></div>
-      <div class="row"><div class="k">デザイン</div><div class="v">${escapeCheckText(data.design || '-')}</div></div>
+      <div class="row"><div class="k">シリアル番号</div><div class="v">${data.serial || serial}</div></div>
+      <div class="row"><div class="k">有効期限</div><div class="v">${data.expiry || "-"}</div></div>
+      <div class="row"><div class="k">状態</div><div class="v ${statusClass}">${data.status || "-"}</div></div>
+      <div class="row"><div class="k">デザイン</div><div class="v">${data.design || "-"}</div></div>
+      <div id="cancellationNotice" role="status">キャンセル料の状況を確認中です…</div>
       ${cancellationPolicy}
     `;
-  } catch (error) {
-    if (version !== checkVersion) return;
-    result.innerHTML = '<h2 role="status">確認できませんでした</h2><p>時間をおいて再度お試しください。</p>';
-  } finally {
-    clearTimeout(timer);
+    await showCancellationNotice(result.querySelector('#cancellationNotice'), data.serial || serial, version);
+  }catch(e){
+    if (version !== lookupVersion) return;
+    result.innerHTML="<h2>確認できませんでした</h2><p>時間をおいて再度お試しください。</p>";
   }
 }
 
+async function showCancellationNotice(notice, serial, version) {
+  try {
+    const params = new URLSearchParams({mode:'customer_cancellation_notice', serial});
+    const response = await fetch(cancellationApiUrl + '?' + params, {cache:'no-store'});
+    if (!response.ok) throw new Error('Cancellation lookup failed');
+    const data = await response.json();
+    if (!data.ok || typeof data.hasPendingCancellation !== 'boolean') throw new Error('Invalid cancellation status');
+    if (version !== lookupVersion) return;
+    if (data.hasPendingCancellation) {
+      notice.className = 'reservation-policy';
+      notice.textContent = 'このギフトチケットには、未精算の当日キャンセル料があります。次回ご来店時に店舗でお支払いください。';
+    } else {
+      notice.replaceChildren();
+    }
+  } catch (error) {
+    if (version === lookupVersion) {
+      notice.textContent = 'キャンセル料の状況を確認できませんでした。店舗へお問い合わせください。';
+    }
+  }
+}
 </script>
 </body>
 </html>

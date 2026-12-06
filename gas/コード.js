@@ -1,7 +1,12 @@
 const STAFF_PAGES_API_ONLY = false;
 
 function doGet(e) {
-  if (STAFF_PAGES_API_ONLY) return jsonOutput_({ok:false, message:'スタッフ用APIです'});
+  if (STAFF_PAGES_API_ONLY) {
+    if (e.parameter.mode === 'customer_cancellation_notice') {
+      return customerCancellationNotice_(e.parameter.serial);
+    }
+    return jsonOutput_({ok:false, message:'スタッフ用APIです'});
+  }
   const mode = e.parameter.mode;
   const action = e.parameter.action;
   const callback = e.parameter.callback;

@@ -132,6 +132,18 @@ function cancellationData_(serial) {
   return {rows: currentCancellationRows_(events), events};
 }
 
+function customerCancellationNotice_(serial) {
+  try {
+    const normalized = normalizeCancellationSerial_(serial);
+    const card = JSON.parse(checkGiftCard_({parameter:{serial:normalized}}).getContent());
+    if (!card.found) return jsonOutput_({ok:false, code:'not_found'});
+    const {rows} = cancellationData_(normalized);
+    return jsonOutput_({ok:true, hasPendingCancellation:rows.some(row => row[10] === '未精算')});
+  } catch (error) {
+    return jsonOutput_({ok:false, code:'unavailable'});
+  }
+}
+
 function cancellationText_(value, limit, required) {
   const text = String(value || '').trim();
   if ((required && !text) || text.length > limit || /^[=+@-]/.test(text)) {
