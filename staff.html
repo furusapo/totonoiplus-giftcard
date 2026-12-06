@@ -673,7 +673,7 @@ async function showCancellations(section, serial, message = ''){
       ${rows.length ? rows.map(row => `
         <article class="cancellation-item">
           <strong>${escapeText(row[3])} ${escapeText(row[4])} ${escapeText(row[6])}</strong>
-          <p>${roomFee(row[9])} · ${escapeText(row[10])}${row[12] ? ' · ' + escapeText(row[12]) : ''}</p>
+          <p>${roomFee(row[9])} · ${escapeText(row[10])}${row[12] ? ' · ' + escapeText(row[12]) : ''}${row[23] ? ' · 精算方法 ' + escapeText(row[23]) : ''}</p>
           ${row[10] === '未精算' ? '<div class="cancellation-actions">' + ['精算完了','免除','訂正'].map((label, index) =>
             '<button type="button" data-action="' + ['settle','waive','correct'][index] +
             '" data-id="' + escapeText(row[0]) + '">' + label + '</button>').join('') + '</div>' : ''}
@@ -684,6 +684,7 @@ async function showCancellations(section, serial, message = ''){
             ' · ' + escapeText(event[10]) + ' · ' + roomFee(event[9]) +
             (event[5] ? ' · キャンセル日時 ' + escapeText(event[5]) : '') +
             (event[17] ? ' · 理由 ' + escapeText(event[17]) : '') +
+            (event[23] ? ' · 精算方法 ' + escapeText(event[23]) : '') +
             (event[16] ? ' · 備考 ' + escapeText(event[16]) : '') + '</li>'
           ).join('')}</ul></details>
         </article>`).join('') : '<p>履歴はありません。</p>'}
@@ -709,6 +710,13 @@ async function showCancellations(section, serial, message = ''){
   }
 }
 
+const cancellationRooms = [
+  'ROOM① 1名', 'ROOM① 2名',
+  'ROOM② 1名', 'ROOM② 2名',
+  'ROOM③ 1名',
+  'ROOM④ 1名',
+  'ROOM⑤ 1名', 'ROOM⑤ 2名', 'ROOM⑤ 3名', 'ROOM⑤ 4名'
+];
 const cancellationLabels = {register:'当日キャンセル登録', correct:'訂正', settle:'精算完了', waive:'免除'};
 
 function openCancellationForm(section, serial, action, row, trigger){
@@ -717,6 +725,7 @@ function openCancellationForm(section, serial, action, row, trigger){
   const target = document.createElement('div');
   target.dataset.form = '';
   (trigger.closest('article') || trigger).after(target);
+  const rooms = [...new Set([...cancellationRooms, row?.[6]].filter(Boolean))];
   const details = action === 'register' || action === 'correct';
   const label = cancellationLabels[action];
   target.innerHTML = `
@@ -730,12 +739,18 @@ function openCancellationForm(section, serial, action, row, trigger){
         <label>対象予約日<input name="date" type="date" required></label>
         <label>予約開始時刻<input name="time" type="time" required></label>
         <label>キャンセル日時（日本時間）<input name="cancelledAt" type="datetime-local" required></label>
-        <label>お部屋名<input name="room" maxlength="100" required></label>
+        <label>お部屋名
+          <select name="room" required>
+            <option value="">選択してください</option>
+            ${rooms.map(room => '<option value="' + escapeText(room) + '">' + escapeText(room) + '</option>').join('')}
+          </select>
+        </label>
         <label>予約時のお部屋利用料金（税込・円）<input name="amount" type="number" min="1" max="9999999" step="1" required></label>
         <p>キャンセル料（100％） <output></output></p>
         <label>備考<textarea name="memo" maxlength="500"></textarea></label>
       ` : '<p>' + roomFee(row[9]) + '</p>'}
       <label>担当者名<input name="operator" maxlength="40" required></label>
+      ${action === 'settle' ? '<label>精算方法<input name="settlementMethod" maxlength="60" placeholder="例：現金、クレジットカード" required></label>' : ''}
       ${action === 'waive' || action === 'correct' ? '<label>理由<textarea name="reason" maxlength="500" required></textarea></label>' : ''}
         <button type="submit">内容を確認する</button>
         <button type="button" data-close>閉じる</button>
@@ -784,8 +799,9 @@ function openCancellationForm(section, serial, action, row, trigger){
     if (writing || edit.hidden) return;
     const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     if (!data.operator || (details && !data.room) ||
+        (action === 'settle' && !data.settlementMethod) ||
         ((action === 'waive' || action === 'correct') && !data.reason)) {
-      status.textContent = '担当者名、お部屋名、理由などの必須項目を確認してください。';
+      status.textContent = '担当者名、お部屋名、精算方法、理由などの必須項目を確認してください。';
       return;
     }
     const fields = [];
@@ -796,6 +812,7 @@ function openCancellationForm(section, serial, action, row, trigger){
     if (action === 'correct') fields.push(['訂正前のキャンセル料', roomFee(row[9])]);
     fields.push([{settle:'精算額', waive:'免除額', correct:'訂正後のキャンセル料', register:'キャンセル料'}[action],
       roomFee(details ? Number(data.amount) : row[9])]);
+    if (data.settlementMethod) fields.push(['精算方法', data.settlementMethod]);
     fields.push(['担当者', data.operator]);
     if (data.reason) fields.push(['理由', data.reason]);
     if (data.memo) fields.push(['備考', data.memo]);
@@ -811,7 +828,7 @@ function openCancellationForm(section, serial, action, row, trigger){
     if (writing || review.hidden) return;
     const payload = JSON.stringify(pendingRequest);
     if (!requestIds.has(payload)) requestIds.set(payload, crypto.randomUUID());
-    const controls = section.querySelectorAll('button, input, textarea');
+    const controls = section.querySelectorAll('button, input, select, textarea');
     setWriting(true);
     controls.forEach(control => { control.disabled = true; });
     status.textContent = '処理中です…';
