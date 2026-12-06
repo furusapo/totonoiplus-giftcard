@@ -710,7 +710,13 @@ async function showCancellations(section, serial, message = ''){
   }
 }
 
-const cancellationRooms = ['ROOM5'];
+const cancellationRooms = [
+  'ROOM① 1名', 'ROOM① 2名',
+  'ROOM② 1名', 'ROOM② 2名',
+  'ROOM③ 1名',
+  'ROOM④ 1名',
+  'ROOM⑤ 1名', 'ROOM⑤ 2名', 'ROOM⑤ 3名', 'ROOM⑤ 4名'
+];
 const cancellationLabels = {register:'当日キャンセル登録', correct:'訂正', settle:'精算完了', waive:'免除'};
 
 function openCancellationForm(section, serial, action, row, trigger){
