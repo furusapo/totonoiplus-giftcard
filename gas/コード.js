@@ -328,6 +328,11 @@ function staffSearch(e) {
   }
 }
 
+function staffNameCellValue_(name) {
+  // スタッフ名の先頭の「=」を数式として解釈させない。
+  return typeof name === "string" && /^[=']/.test(name) ? "'" + name : name;
+}
+
 function staffUse(e) {
   const callback = e.parameter.callback;
   const serial = String(e.parameter.serial || "").trim().toUpperCase();
@@ -344,7 +349,7 @@ function staffUse(e) {
   if (!staff) {
     return respond(callback, {
       ok: false,
-      message: "対応スタッフが選択されていません"
+      message: "対応スタッフ名を入力してください"
     });
   }
 
@@ -382,7 +387,7 @@ function staffUse(e) {
 
         sheet.getRange(i + 1, statusCol + 1).setValue("利用済");
         sheet.getRange(i + 1, usedAtCol + 1).setValue(new Date());
-        sheet.getRange(i + 1, usedStaffCol + 1).setValue(staff);
+        sheet.getRange(i + 1, usedStaffCol + 1).setValue(staffNameCellValue_(staff));
         sheet.getRange(i + 1, memoCol + 1).setValue(memo);
 
         return respond(callback, {
@@ -458,21 +463,21 @@ function staffCancelUseV2(e) {
   if (!operator) {
     return respond(callback, {
       ok: false,
-      message: "操作担当者を選択してください"
+      message: "操作担当者のスタッフ名を入力してください"
     });
   }
 
   if (!reviewer) {
     return respond(callback, {
       ok: false,
-      message: "確認担当者を選択してください"
+      message: "確認担当者のスタッフ名を入力してください"
     });
   }
 
   if (operator === reviewer) {
     return respond(callback, {
       ok: false,
-      message: "確認担当者は操作担当者とは別の社員を選択してください"
+      message: "確認担当者には操作担当者と別のスタッフ名を入力してください"
     });
   }
 
@@ -572,10 +577,10 @@ function staffCancelUseV2(e) {
         "未使用",
         reasonCategory,
         reasonDetail,
-        operator,
-        reviewer,
+        staffNameCellValue_(operator),
+        staffNameCellValue_(reviewer),
         originalUsedAt,
-        originalUsedStaff,
+        staffNameCellValue_(originalUsedStaff),
         originalMemo,
         "スタッフ管理画面"
       ]);

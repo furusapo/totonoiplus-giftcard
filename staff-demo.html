@@ -503,29 +503,11 @@ async function searchCard(){
           ></textarea>
           <div class="countHint" id="reasonCount">0 / 20文字以上</div>
 
-          <label>操作担当者 必須</label>
-          <select id="cancelOperator" onchange="validateCorrectionForm()">
-            <option value="">選択してください</option>
-            <option>デモスタッフA</option>
-            <option>デモスタッフB</option>
-            <option>デモスタッフC</option>
-            <option>デモスタッフD</option>
-            <option>デモスタッフE</option>
-            <option>デモスタッフF</option>
-            <option>デモスタッフG</option>
-          </select>
+          <label for="cancelOperator">操作担当者 必須</label>
+          <input id="cancelOperator" type="text" placeholder="スタッフ名を入力" required oninput="validateCorrectionForm()">
 
-          <label>確認担当者 必須</label>
-          <select id="cancelReviewer" onchange="validateCorrectionForm()">
-            <option value="">別の社員を選択してください</option>
-            <option>デモスタッフA</option>
-            <option>デモスタッフB</option>
-            <option>デモスタッフC</option>
-            <option>デモスタッフD</option>
-            <option>デモスタッフE</option>
-            <option>デモスタッフF</option>
-            <option>デモスタッフG</option>
-          </select>
+          <label for="cancelReviewer">確認担当者 必須</label>
+          <input id="cancelReviewer" type="text" placeholder="スタッフ名を入力" required oninput="validateCorrectionForm()">
 
           <label class="checkRow">
             <input
@@ -564,17 +546,8 @@ async function searchCard(){
           </div>
         </div>
       ` : `
-        <label>対応スタッフ</label>
-        <select id="staff">
-          <option value="">選択してください</option>
-          <option>デモスタッフA</option>
-          <option>デモスタッフB</option>
-          <option>デモスタッフC</option>
-          <option>デモスタッフD</option>
-          <option>デモスタッフE</option>
-          <option>デモスタッフF</option>
-          <option>デモスタッフG</option>
-        </select>
+        <label for="staff">対応スタッフ</label>
+        <input id="staff" type="text" placeholder="スタッフ名を入力" required>
 
         <label>メモ</label>
         <textarea id="memo" rows="3" placeholder="例：来店時に使用"></textarea>
@@ -656,7 +629,7 @@ function openCancellationForm(section, serial, action, row){
         <p>キャンセル料（100％） <output></output></p>
         <label>備考<textarea name="memo" maxlength="500"></textarea></label>
       ` : '<p>' + roomFee(row[9]) + '</p>'}
-      <label>担当者名<input name="operator" maxlength="40" required></label>
+      <label>担当者名<input name="operator" maxlength="40" placeholder="スタッフ名を入力" required></label>
       ${action === 'waive' || action === 'correct' ? '<label>理由<textarea name="reason" maxlength="500" required></textarea></label>' : ''}
       <p role="status"></p>
       <button type="submit">内容を確認する</button>
@@ -685,6 +658,11 @@ function openCancellationForm(section, serial, action, row){
     const button = form.querySelector('[type=submit]');
     if (button.disabled) return;
     const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    if (!data.operator) {
+      status.textContent = 'スタッフ名を入力してください。';
+      form.elements.operator.focus();
+      return;
+    }
     const subject = details ? data.date + ' ' + data.time + ' ' + data.room : row[3] + ' ' + row[6];
     const payment = action === 'settle' ? '\n店頭でのお支払いを確認しましたか？' : '';
     if (!confirm(label + '\n' + serial + '\n' + subject + '\n' +
@@ -710,10 +688,14 @@ function openCancellationForm(section, serial, action, row){
 async function useCard(){
   if(!currentCard) return alert('ギフトチケット情報がありません');
 
-  const staff = document.getElementById('staff').value;
+  const staff = document.getElementById('staff').value.trim();
   const memo = document.getElementById('memo').value.trim();
 
-  if(!staff) return alert('対応スタッフを選択してください');
+  if(!staff){
+    alert('対応スタッフ名を入力してください');
+    document.getElementById('staff').focus();
+    return;
+  }
   if(!confirm('このギフトチケットを使用済みにします。よろしいですか？')) return;
 
   const result = document.getElementById('result');
@@ -783,9 +765,9 @@ function validateCorrectionForm(){
   const valid =
     category.value !== '' &&
     detail.value.trim().length >= 20 &&
-    operator.value !== '' &&
-    reviewer.value !== '' &&
-    operator.value !== reviewer.value &&
+    operator.value.trim() !== '' &&
+    reviewer.value.trim() !== '' &&
+    operator.value.trim() !== reviewer.value.trim() &&
     contentConfirmed.checked &&
     auditConfirmed.checked;
 
@@ -805,10 +787,10 @@ async function cancelCardUseV2(){
     document.getElementById('cancelReasonDetail').value.trim();
 
   const operator =
-    document.getElementById('cancelOperator').value;
+    document.getElementById('cancelOperator').value.trim();
 
   const reviewer =
-    document.getElementById('cancelReviewer').value;
+    document.getElementById('cancelReviewer').value.trim();
 
   const contentConfirmed =
     document.getElementById('cancelContentConfirmed').checked;
@@ -827,12 +809,12 @@ async function cancelCardUseV2(){
   }
 
   if(!operator || !reviewer){
-    alert('操作担当者と確認担当者を選択してください');
+    alert('操作担当者と確認担当者のスタッフ名を入力してください');
     return;
   }
 
   if(operator === reviewer){
-    alert('確認担当者は別の社員を選択してください');
+    alert('確認担当者には操作担当者と別のスタッフ名を入力してください');
     return;
   }
 
