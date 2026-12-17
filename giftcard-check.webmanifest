@@ -1,0 +1,25 @@
+{
+  "id": "./giftcard-check.html",
+  "name": "TOTONOI+ 期限確認",
+  "short_name": "期限確認",
+  "lang": "ja",
+  "start_url": "./giftcard-check.html",
+  "scope": "./giftcard-check.html",
+  "display": "fullscreen",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "icons": [
+    {
+      "src": "./pwa/check-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./pwa/check-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,9 +1,25 @@
 {
-  "name": "TOTONOI+ ギフトチケット",
-  "short_name": "TOTONOI+",
+  "id": "./",
+  "name": "TOTONOI+ ギフト発行",
+  "short_name": "ギフト発行",
+  "lang": "ja",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#ffffff",
-  "theme_color": "#ffffff"
+  "theme_color": "#090807",
+  "icons": [
+    {
+      "src": "./pwa/issue-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./pwa/issue-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

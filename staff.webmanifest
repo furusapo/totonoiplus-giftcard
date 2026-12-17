@@ -1,0 +1,25 @@
+{
+  "id": "./staff.html",
+  "name": "TOTONOI+ スタッフ管理",
+  "short_name": "スタッフ管理",
+  "lang": "ja",
+  "start_url": "./staff.html",
+  "scope": "./staff.html",
+  "display": "fullscreen",
+  "background_color": "#14294d",
+  "theme_color": "#14294d",
+  "icons": [
+    {
+      "src": "./pwa/staff-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./pwa/staff-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
