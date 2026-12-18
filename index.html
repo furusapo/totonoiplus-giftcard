@@ -1382,9 +1382,10 @@ body:has(.screen[data-step="1"].active) .app{
   <header class="header">
     <div class="logo"><img src="gift_logo.png" alt="TOTONOI+ GIFT TICKET SYSTEM"></div>
     <div class="stockBar">
-      <div class="stock">Design01 <strong id="dashStock1">50枚</strong></div>
-      <div class="stock">Design02 <strong id="dashStock2">50枚</strong></div>
-      <div class="stock">Design03 <strong id="dashStock3">50枚</strong></div>
+      <div class="stock">Design01 <strong id="dashStock1">確認中</strong></div>
+      <div class="stock">Design02 <strong id="dashStock2">確認中</strong></div>
+      <div class="stock">Design03 <strong id="dashStock3">確認中</strong></div>
+      <button id="stockRetryBtn" type="button" class="stock" hidden>在庫を再取得</button>
       <button id="pwaFullscreenToggle" class="pwa-fullscreen-toggle" type="button" hidden aria-label="全画面表示にする">⛶ 全画面</button>
     </div>
   </header>
@@ -1579,6 +1580,7 @@ body:has(.screen[data-step="1"].active) .app{
         <div class="check">✓</div>
         <h1>ギフトチケットを発行しました！</h1>
         <p>ご利用ありがとうございます。</p>
+        <p id="confirmedSerials" aria-live="polite" style="margin-top:12px;overflow-wrap:anywhere"></p>
       </div>
     </section>
   </main>
@@ -1598,7 +1600,13 @@ const products=[
 
 let step=1;
 let cart={1:0,2:0,3:0};
-let stockBase={1:50,2:50,3:50};
+let stockBase={1:0,2:0,3:0};
+let availableSerials={1:[],2:[],3:[]};
+let stockState='loading';
+let stockRequest=null;
+let issueInProgress=false;
+let issueUncertain=false;
+let callbackCounter=0;
 let customerData=[];
 let lastChangedDesign=null;
 let hasInlineSignature=false;
@@ -1706,6 +1714,7 @@ function updateExpiryDateText(){
 }
 
 function goStep(n){
+  if(issueInProgress)return;
   step=n;
   document.body.classList.toggle('isCompleteStep', n===4);
   if(n===2) updateExpiryDateText();
@@ -1714,7 +1723,7 @@ function goStep(n){
   renderDots();
   if(step===2)setTimeout(setupInlineSignatureCanvas,100);
   
-  if(step===4)setTimeout(()=>{cart={1:0,2:0,3:0};document.getElementById('phone').value='';document.getElementById('expiryAgree').checked=false;document.getElementById('reissueAgree').checked=false;document.getElementById('refundAgree').checked=false;document.getElementById('envelopeSetCount').value='0';document.getElementById('envelopeOnlyCount').value='0';showInitialCustomer();update();goStep(1)},2600);
+  if(step===4)setTimeout(()=>{cart={1:0,2:0,3:0};document.getElementById('phone').value='';document.getElementById('expiryAgree').checked=false;document.getElementById('reissueAgree').checked=false;document.getElementById('refundAgree').checked=false;document.getElementById('envelopeSetCount').value='0';document.getElementById('envelopeOnlyCount').value='0';showInitialCustomer();update();goStep(1);loadStock()},2600);
 }
 
 function renderProducts(){
@@ -1729,14 +1738,14 @@ function renderProducts(){
       <div class="qtyBox">
         <button class="qtyBtn minus" type="button" data-design="${p.design}">−</button>
         <div class="qtyNum">${cart[p.design]}枚</div>
-        <button class="qtyBtn plus" type="button" data-design="${p.design}">＋</button>
+        <button class="qtyBtn plus" type="button" data-design="${p.design}" ${stockState!=='ready'||issueInProgress||issueUncertain||cart[p.design]>=stockBase[p.design]?'disabled':''}>＋</button>
       </div>
     </div>
   `).join('');
 
-  root.querySelectorAll('.plus').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const d=Number(btn.dataset.design);lastChangedDesign=d;cart[d]=(cart[d]||0)+1;update()});
+  root.querySelectorAll('.plus').forEach(btn=>btn.onclick=e=>{e.stopPropagation();increaseCart(Number(btn.dataset.design))});
   root.querySelectorAll('.minus').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const d=Number(btn.dataset.design);lastChangedDesign=d;cart[d]=Math.max(0,(cart[d]||0)-1);update()});
-  root.querySelectorAll('.product').forEach(card=>card.onclick=e=>{if(e.target.closest('button'))return;const d=Number(card.dataset.design);lastChangedDesign=d;cart[d]=(cart[d]||0)+1;update()});
+  root.querySelectorAll('.product').forEach(card=>card.onclick=e=>{if(e.target.closest('button'))return;increaseCart(Number(card.dataset.design))});
 
   if(lastChangedDesign){
     const el=root.querySelector(`.product[data-design="${lastChangedDesign}"] .qtyNum`);
@@ -1745,23 +1754,62 @@ function renderProducts(){
   }
 }
 
-function updateSerialPreview(){
-  const issued={1:50-Number(stockBase[1]||50),2:50-Number(stockBase[2]||50),3:50-Number(stockBase[3]||50)};
-  const offset={1:0,2:50,3:100};
+function increaseCart(design){
+  if(stockState!=='ready'||issueInProgress||issueUncertain||cart[design]>=stockBase[design])return;
+  lastChangedDesign=design;
+  cart[design]++;
+  update();
+}
+
+function getPreviewSerials(){
+  if(stockState!=='ready')return null;
   const list=[];
-  getEntries().forEach(({design,count})=>{
-    for(let i=0;i<count;i++){issued[design]++;list.push(formatSerial(offset[design]+issued[design]))}
-  });
-  document.getElementById('serialPreviewList').innerHTML=list.length?list.map(s=>`<span class="serialItem">${s}</span>`).join(''):'<span class="serialItem">未選択</span>';
+  for(const {design,count} of getEntries()){
+    if(!Number.isInteger(count)||count<1||count>availableSerials[design].length)return null;
+    list.push(...availableSerials[design].slice(0,count));
+  }
+  return list;
+}
+
+function applyStockResponse(res){
+  if(!res||!res.availableSerials||!res.stock)return false;
+  const checked={};
+  for(const design of [1,2,3]){
+    const list=res.availableSerials[design];
+    if(!Array.isArray(list)||list.length>50||res.stock[design]!==list.length)return false;
+    if(list.some((serial,i)=>typeof serial!=='string'||!/^TG-\d{5}$/.test(serial)||
+      Number(serial.slice(3))<50*(design-1)+1||Number(serial.slice(3))>50*design||
+      (i>0&&serial<=list[i-1])))return false;
+    checked[design]=list.slice();
+  }
+  availableSerials=checked;
+  stockBase={1:checked[1].length,2:checked[2].length,3:checked[3].length};
+  stockState='ready';
+  return true;
+}
+
+function updateSerialPreview(){
+  const list=getPreviewSerials();
+  const el=document.getElementById('serialPreviewList');
+  if(list===null){
+    el.textContent=stockState==='ready'?'在庫不足：枚数を変更してください':stockState==='loading'?'在庫を確認中…':'在庫を再取得してください';
+  }else{
+    el.innerHTML=list.length?list.map(serial=>`<span class="serialItem">${serial}</span>`).join(''):'<span class="serialItem">未選択</span>';
+  }
+  const ready=!!(list&&list.length)&&!issueInProgress&&!issueUncertain;
+  document.getElementById('toCustomerBtn').disabled=!ready;
+  document.getElementById('toConfirmBtn').disabled=!ready;
+  document.getElementById('submitBtn').disabled=!ready;
+  document.getElementById('stockRetryBtn').hidden=stockState!=='error';
 }
 
 function update(){
   renderProducts();
   const entries=getEntries();
   const totalCount=entries.reduce((sum,x)=>sum+x.count,0);
-  document.getElementById('dashStock1').textContent=Math.max(0,stockBase[1]-(cart[1]||0))+'枚';
-  document.getElementById('dashStock2').textContent=Math.max(0,stockBase[2]-(cart[2]||0))+'枚';
-  document.getElementById('dashStock3').textContent=Math.max(0,stockBase[3]-(cart[3]||0))+'枚';
+  document.getElementById('dashStock1').textContent=stockState==='ready'?Math.max(0,stockBase[1]-(cart[1]||0))+'枚':stockState==='loading'?'確認中':'取得失敗';
+  document.getElementById('dashStock2').textContent=stockState==='ready'?Math.max(0,stockBase[2]-(cart[2]||0))+'枚':stockState==='loading'?'確認中':'取得失敗';
+  document.getElementById('dashStock3').textContent=stockState==='ready'?Math.max(0,stockBase[3]-(cart[3]||0))+'枚':stockState==='loading'?'確認中':'取得失敗';
   document.getElementById('cartList').innerHTML=entries.length?entries.map(x=>`<div class="cartItem"><div><strong>Design ${String(x.design).padStart(2,'0')}</strong><br><span>${x.count}枚</span></div><div>${yen(x.count*CARD_PRICE)}</div></div>`).join(''):'<div class="cartItem"><span>まだ選択されていません</span><div>¥0</div></div>';
   const cardTotal=totalCount*CARD_PRICE;
   const issueFee=totalCount>0?ISSUE_FEE:0;
@@ -1784,7 +1832,7 @@ function update(){
 }
 
 document.getElementById('toCustomerBtn').onclick=()=>{if(!getEntries().length){alert('ギフトチケットを選択してください');return}goStep(2)};
-document.getElementById('toConfirmBtn').onclick=()=>{
+document.getElementById('toConfirmBtn').onclick=async()=>{
   if(!document.getElementById('phone').value.trim()){
     alert('お客様電話番号を入力してください');
     return;
@@ -1805,6 +1853,10 @@ document.getElementById('toConfirmBtn').onclick=()=>{
     alert('お客様署名を入力してください');
     return;
   }
+  if(!await loadStock()||!getPreviewSerials()?.length){
+    alert('在庫を確認できません。必要に応じて枚数を変更してください。');
+    return;
+  }
   update();
   goStep(3);
 };
@@ -1812,6 +1864,8 @@ document.getElementById('envelopeSetCount').onchange=update;
 document.getElementById('envelopeOnlyCount').onchange=update;
 
 document.getElementById('submitBtn').onclick=()=>{
+  const expectedSerials=getPreviewSerials();
+  if(issueInProgress||issueUncertain||!expectedSerials?.length){alert('発行予定番号・在庫を確認してください。');return;}
   const signatureImage=getInlineSignatureImage();
 
   if(!signatureImage){
@@ -1819,10 +1873,9 @@ document.getElementById('submitBtn').onclick=()=>{
     return;
   }
 
-  const submitBtn=document.getElementById('submitBtn');
-  if(submitBtn){submitBtn.classList.add('loading');submitBtn.textContent='発行中...';}
-  
+  issueInProgress=true;
   const btn=document.getElementById('submitBtn');
+  btn.disabled=true;
   btn.classList.add('loading');
   btn.textContent='発行しています…';
 
@@ -1834,22 +1887,44 @@ document.getElementById('submitBtn').onclick=()=>{
     issueDate:today.toLocaleDateString('ja-JP'),
     expireDate:ex.toLocaleDateString('ja-JP'),
     requests:getEntries(),
+    expectedSerials,
     signatureAt:new Date().toISOString()
   };
 
-  const callbackName='giftCallback_'+Date.now();
-  window[callbackName]=async res=>{
+  const callbackName='giftCallback_'+Date.now()+'_'+(++callbackCounter);
+  let issueTimer;
+  function finishRequest(){
+    clearTimeout(issueTimer);
     delete window[callbackName];
     script.remove();
-
-    if(!res || res.result!=='success' || !Array.isArray(res.serials)){
+  }
+  function uncertainIssue(){
+    finishRequest();
+    issueInProgress=false;
+    issueUncertain=true;
+    btn.classList.remove('loading');
+    btn.textContent='発行履歴を確認してください';
+    update();
+    alert('発行結果を確認できません。重複発行防止のためこの画面では再発行できません。発行履歴を店舗側で確認してから画面を再読み込みしてください。');
+  }
+  window[callbackName]=async res=>{
+    if(res&&res.result==='error'&&['stock_changed','stock_insufficient','client_update_required'].includes(res.code)){
+      finishRequest();
+      issueInProgress=false;
       btn.classList.remove('loading');
       btn.textContent='ギフトチケットを発行する';
-      alert(res&&res.message?res.message:'発行処理に失敗しました');
+      if(!applyStockResponse(res)){stockState='error';}
+      update();
+      alert(res.message||'発行予定番号をもう一度確認してください。');
       return;
     }
+    if(!res||res.result!=='success'||!Array.isArray(res.serials)||res.serials.length!==expectedSerials.length||res.serials.some((serial,i)=>serial!==expectedSerials[i])){
+      uncertainIssue();
+      return;
+    }
+    finishRequest();
 
-    const entries=getEntries();
+    const entries=payload.requests;
     const totalCount=entries.reduce((sum,item)=>sum+item.count,0);
     const cardPrice=totalCount*CARD_PRICE;
     const issueFee=totalCount>0?ISSUE_FEE:0;
@@ -1886,35 +1961,53 @@ document.getElementById('submitBtn').onclick=()=>{
       totalPrice:cardPrice+issueFee+envelopeFee
     });
 
+    document.getElementById('confirmedSerials').textContent='発行番号：'+res.serials.join('、');
+    issueInProgress=false;
     btn.classList.remove('loading');
     btn.textContent='ギフトチケットを発行する';
+    cart={1:0,2:0,3:0};
+    if(!applyStockResponse(res))stockState='error';
+    update();
     goStep(4);
   };
   const script=document.createElement('script');
   script.src=GAS_URL+'?callback='+callbackName+'&data='+encodeURIComponent(JSON.stringify(payload));
-  script.onerror=()=>{
-    btn.classList.remove('loading');
-    btn.textContent='ギフトチケットを発行する';
-    alert('発行データの送信に失敗しました。通信またはGASを確認してください。');
-  };
+  script.onerror=uncertainIssue;
+  issueTimer=setTimeout(uncertainIssue,30000);
   document.body.appendChild(script);
 };
 
 function loadStock(){
-  const callbackName='stockCallback_'+Date.now();
-  window[callbackName]=res=>{
-    if(res&&res.result==='success'&&res.stock){
-      stockBase[1]=Number(res.stock[1]||50);
-      stockBase[2]=Number(res.stock[2]||50);
-      stockBase[3]=Number(res.stock[3]||50);
+  if(stockRequest)return stockRequest;
+  stockState='loading';
+  update();
+  stockRequest=new Promise(resolve=>{
+    const callbackName='stockCallback_'+Date.now()+'_'+(++callbackCounter);
+    const script=document.createElement('script');
+    let timer;
+    let settled=false;
+    const finish=res=>{
+      if(settled)return;
+      settled=true;
+      clearTimeout(timer);
+      delete window[callbackName];
+      script.remove();
+      const valid=!!(res&&res.result==='success'&&applyStockResponse(res));
+      if(!valid)stockState='error';
+      stockRequest=null;
       update();
-    }
-    delete window[callbackName];
-  };
-  const script=document.createElement('script');
-  script.src=GAS_URL+'?action=stock&callback='+callbackName;
-  document.body.appendChild(script);
+      resolve(valid);
+    };
+    window[callbackName]=finish;
+    script.src=GAS_URL+'?action=stock&callback='+callbackName;
+    script.onerror=()=>finish(null);
+    timer=setTimeout(()=>finish(null),15000);
+    document.body.appendChild(script);
+  });
+  return stockRequest;
 }
+
+document.getElementById('stockRetryBtn').onclick=()=>loadStock();
 
 function normalizePhone(v){return String(v||'').replace(/[^0-9]/g,'')}
 function parseCSV(text){
