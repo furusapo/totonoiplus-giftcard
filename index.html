@@ -1368,13 +1368,6 @@ body:has(.screen[data-step="1"].active) .app{
   }
 }
 </style>
-<style>
-.pwa-fullscreen-toggle{appearance:none;-webkit-appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:0 0 auto;white-space:nowrap;width:auto;min-width:0;height:auto;min-height:40px;padding:8px 12px;margin:0;border:1px solid #c5a76d;border-radius:10px;background:#201c16;color:#fff2d5;font:600 14px/1.2 system-ui,sans-serif;letter-spacing:0;box-shadow:none;cursor:pointer}
-.pwa-fullscreen-toggle[hidden]{display:none!important}
-.pwa-fullscreen-toggle:focus-visible{outline:2px solid #d4b47a;outline-offset:3px}
-@media print{.pwa-fullscreen-toggle{display:none!important}}
-</style>
-
 </head>
 
 <body>
@@ -1386,7 +1379,6 @@ body:has(.screen[data-step="1"].active) .app{
       <div class="stock">Design02 <strong id="dashStock2">確認中</strong></div>
       <div class="stock">Design03 <strong id="dashStock3">確認中</strong></div>
       <button id="stockRetryBtn" type="button" class="stock" hidden>在庫を再取得</button>
-      <button id="pwaFullscreenToggle" class="pwa-fullscreen-toggle" type="button" hidden aria-label="全画面表示にする">⛶ 全画面</button>
     </div>
   </header>
 
@@ -2106,34 +2098,5 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
-<script>
-(function(){
-  'use strict';
-  var button=document.getElementById('pwaFullscreenToggle');
-  if(!button)return;
-  var root=document.documentElement;
-  var request=root.requestFullscreen||root.webkitRequestFullscreen;
-  var exit=document.exitFullscreen||document.webkitExitFullscreen;
-  if(typeof request!=='function')return;
-  function active(){return Boolean(document.fullscreenElement||document.webkitFullscreenElement);}
-  function update(){
-    var isActive=active();
-    var appFullscreen=window.matchMedia&&window.matchMedia('(display-mode: fullscreen)').matches&&!isActive;
-    button.hidden=appFullscreen;
-    button.textContent=isActive?'⛶ 全画面解除':'⛶ 全画面';
-    button.setAttribute('aria-label',isActive?'全画面表示を終了する':'全画面表示にする');
-  }
-  function failed(){window.alert('全画面に切り替えられませんでした。Chromeの通常タブで開き直して、再度お試しください。');}
-  button.addEventListener('click',function(){
-    try{
-      var result=active()?(exit&&exit.call(document)):request.call(root);
-      if(result&&typeof result.catch==='function')result.catch(failed);
-    }catch(error){failed();}
-  });
-  document.addEventListener('fullscreenchange',update);
-  document.addEventListener('webkitfullscreenchange',update);
-  update();
-})();
-</script>
 </body>
 </html>
